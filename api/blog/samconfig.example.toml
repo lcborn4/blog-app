@@ -1,0 +1,16 @@
+version = 0.1
+
+# Copy to samconfig.toml (gitignored) and fill in your site values:
+#   cp samconfig.example.toml samconfig.toml
+#
+# Or keep the real file under .secrets/ and copy before deploy:
+#   cp ../../.secrets/mysite-samconfig.toml samconfig.toml
+
+[default.deploy.parameters]
+stack_name = "myblog"
+resolve_s3 = true
+capabilities = "CAPABILITY_IAM"
+confirm_changeset = false
+fail_on_empty_changeset = false
+region = "us-east-1"
+parameter_overrides = "ProjectPrefix=myblog AllowedOrigins=http://localhost:4200,https://blog.example.com CognitoUserPoolId=us-east-1_XXXXXXXXX CognitoClientId=YOUR_COGNITO_APP_CLIENT_ID AllowedEmails=author@example.com MaxImagesPerPost=12"

@@ -337,6 +337,10 @@ export const ResizableImage = Image.extend({
       img.style.borderRadius = '0.375rem';
       applyWidth(dom, img, currentNode.attrs['width'], layout);
 
+      const captionWrap = document.createElement('div');
+      captionWrap.className = 'rte-image-caption-wrap';
+      captionWrap.setAttribute('contenteditable', 'false');
+
       const captionInput = document.createElement('input');
       captionInput.type = 'text';
       captionInput.className = 'rte-image-caption-input';
@@ -356,26 +360,37 @@ export const ResizableImage = Image.extend({
         if (pos === null) return;
         const caption = captionInput.value.trim();
         const fallbackAlt = String(currentNode.attrs['alt'] || '');
-        editor
-          .chain()
-          .setNodeSelection(pos)
-          .updateAttributes('image', {
-            caption: caption || null,
-            alt: caption || fallbackAlt || null,
-            title: caption || fallbackAlt || null
-          })
-          .setNodeSelection(pos)
-          .run();
+        const next = {
+          caption: caption || null,
+          alt: caption || fallbackAlt || null,
+          title: caption || fallbackAlt || null
+        };
+        // Avoid setNodeSelection here — it steals focus from the caption field.
+        editor.commands.command(({ tr, dispatch }) => {
+          if (dispatch) {
+            tr.setNodeMarkup(pos, undefined, {
+              ...currentNode.attrs,
+              ...next
+            });
+            dispatch(tr);
+          }
+          return true;
+        });
         setMenuLocked(false);
-        reselect(editor, getPos);
       };
 
       captionInput.addEventListener('focus', () => setMenuLocked(true));
+      captionInput.addEventListener('pointerdown', (event) => {
+        // Keep ProseMirror from taking the click / clearing focus.
+        event.stopPropagation();
+        setMenuLocked(true);
+      });
       captionInput.addEventListener('mousedown', (event) => {
         event.stopPropagation();
         setMenuLocked(true);
       });
       captionInput.addEventListener('keydown', (event) => {
+        event.stopPropagation();
         if (event.key === 'Enter') {
           event.preventDefault();
           captionInput.blur();
@@ -386,16 +401,34 @@ export const ResizableImage = Image.extend({
           captionInput.blur();
         }
       });
-      captionInput.addEventListener('blur', () => {
-        saveCaption();
+      captionInput.addEventListener('keyup', (event) => {
+        event.stopPropagation();
       });
+      captionInput.addEventListener('keypress', (event) => {
+        event.stopPropagation();
+      });
+      captionInput.addEventListener('input', (event) => {
+        event.stopPropagation();
+      });
+      captionInput.addEventListener('blur', () => {
+        // Defer so toolbar Caption clicks can refocus without a save race.
+        window.setTimeout(() => {
+          if (document.activeElement === captionInput) return;
+          saveCaption();
+        }, 0);
+      });
+
+      captionWrap.appendChild(captionInput);
 
       const toolbar = createImageToolbar(
         editor,
         getPos,
         () => {
-          captionInput.focus();
-          captionInput.select();
+          setMenuLocked(true);
+          queueMicrotask(() => {
+            captionInput.focus();
+            captionInput.select();
+          });
         },
         setMenuLocked
       );
@@ -461,19 +494,32 @@ export const ResizableImage = Image.extend({
       frame.appendChild(toolbar);
       frame.appendChild(handle);
       dom.appendChild(frame);
-      dom.appendChild(captionInput);
+      dom.appendChild(captionWrap);
+
+      const isCaptionEvent = (event: Event) => {
+        const target = event.target as Node | null;
+        return !!target && (target === captionInput || captionWrap.contains(target));
+      };
 
       return {
         dom,
+        // Let the caption <input> own typing/focus; otherwise PM steals keys.
+        stopEvent: (event) => {
+          if (isCaptionEvent(event)) return true;
+          const target = event.target as Node | null;
+          if (target && (toolbar.contains(target) || handle.contains(target))) return true;
+          return false;
+        },
         ignoreMutation: () => true,
         selectNode: () => {
           dom.classList.add('is-selected');
           syncWidthButtons(toolbar, currentNode.attrs['width']);
         },
         deselectNode: () => {
+          // Never reselect while the caption field is active — setNodeSelection
+          // blurs the input and makes captions feel broken.
           if (menuLocked || document.activeElement === captionInput) {
             dom.classList.add('is-selected');
-            reselect(editor, getPos);
             return;
           }
           dom.classList.remove('is-selected');
@@ -493,7 +539,7 @@ export const ResizableImage = Image.extend({
           if (document.activeElement !== captionInput) {
             captionInput.value = String(updatedNode.attrs['caption'] || '');
           }
-          if (menuLocked) {
+          if (menuLocked || document.activeElement === captionInput) {
             dom.classList.add('is-selected');
           }
           return true;

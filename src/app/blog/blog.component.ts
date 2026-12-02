@@ -57,6 +57,7 @@ const MONTH_LABELS = [
 export class BlogComponent implements OnInit {
   private readonly api = inject(BlogApiService);
 
+  readonly siteName = environment.siteName;
   readonly siteHomeUrl = environment.siteHomeUrl;
   readonly siteHomeLabel = environment.siteHomeLabel || environment.siteName;
 

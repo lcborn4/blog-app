@@ -38,6 +38,8 @@ google-oauth*.json
 
 api/blog/src/node_modules/
 api/blog/.aws-sam/
+# Site-specific SAM deploy config (use samconfig.example.toml)
+api/blog/samconfig.toml
 
 # Local real env overrides (keep placeholders committed)
 src/environments/environment.local.ts

@@ -99,15 +99,19 @@ Production branding and API URLs belong in **CI secrets** that write `environmen
 
 1. Create a Cognito user pool + app client + Google IdP + hosted UI domain.
 2. Allowlist callback and logout URLs for your domain (and localhost for dev).
-3. From `api/blog`:
+3. From `api/blog`, copy the example SAM config and fill in **your** stack / Cognito / allowlist (do not commit secrets):
 
 ```bash
+cp samconfig.example.toml samconfig.toml   # gitignored
+# edit samconfig.toml — ProjectPrefix, AllowedOrigins, Cognito*, AllowedEmails
 npm install --prefix src
 sam build
-sam deploy --guided
+sam deploy
 ```
 
-Use a unique stack/prefix per site so tables, buckets, and APIs stay isolated.
+First-time setup can use `sam deploy --guided` instead of a pre-filled `samconfig.toml`.
+
+Use a unique stack/prefix per site so tables, buckets, and APIs stay isolated. Real `samconfig.toml` values belong in `.secrets/` or CI — only `samconfig.example.toml` is tracked.
 
 ## Deploy frontend (your CI)
 
@@ -118,6 +122,8 @@ Typical pattern:
 3. `npm ci && npx ng build --configuration production`
 4. Upload `dist/` and invalidate your CDN.
 5. If the blog lives under a path (e.g. `/blog`), point CDN path rules at the blog origin and keep SPA routing for `/blog` and `/blog/*`.
+
+**Cache headers (important):** hashed JS/CSS can be `public,max-age=31536000,immutable`. Set HTML to `no-cache, no-store, must-revalidate` so browsers and CloudFront do not keep an old shell. Always invalidate the CDN after upload. Do **not** use a long `s-maxage` on HTML. Prefer linking to `/blog/` (trailing slash) so clients skip a redirect.
 
 ## Multi-site
 

@@ -225,10 +225,15 @@ import { ResizableImage } from './resizable-image.extension';
         box-shadow: 0 0 0 2px #0969da;
         border-radius: 0.375rem;
       }
-      :host ::ng-deep .rte-image-caption-input {
+      :host ::ng-deep .rte-image-caption-wrap {
         display: block;
         width: 100%;
         margin-top: 0.5rem;
+        line-height: normal;
+      }
+      :host ::ng-deep .rte-image-caption-input {
+        display: block;
+        width: 100%;
         border: 0;
         border-bottom: 1px dashed #d0d7de;
         background: transparent;

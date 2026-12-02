@@ -17,7 +17,7 @@ import { BlogApiService, BlogPost, postedDayDiffers } from './blog-api.service';
         @if (siteHomeUrl) {
           <a [href]="siteHomeUrl" class="hover:text-black">← {{ siteHomeLabel }}</a>
         }
-        <a routerLink="/" class="hover:text-black">Blog</a>
+        <a routerLink="/" class="hover:text-black">{{ siteName }}</a>
       </div>
 
       @if (loading()) {
@@ -103,6 +103,7 @@ export class BlogPostComponent implements OnInit {
   private readonly sanitizer = inject(DomSanitizer);
 
   readonly layout = imageLayout();
+  readonly siteName = environment.siteName;
   readonly siteHomeUrl = environment.siteHomeUrl;
   readonly siteHomeLabel = environment.siteHomeLabel || environment.siteName;
 
