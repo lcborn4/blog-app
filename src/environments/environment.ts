@@ -1,4 +1,6 @@
-export const environment = {
+import { BlogEnvironment } from './environment.types';
+
+export const environment: BlogEnvironment = {
   production: false,
   /** Local sample posts + demo admin (no API / Cognito required). */
   useDemoData: true,
@@ -7,7 +9,7 @@ export const environment = {
   siteHomeLabel: '',
   appBasePath: '/blog',
   /** column = trip photo diary; inline = classic article */
-  imageLayout: 'column' as 'column' | 'inline',
+  imageLayout: 'column',
   blogApiUrl: 'https://YOUR_API_ID.execute-api.us-east-1.amazonaws.com/prod',
   cognito: {
     region: 'us-east-1',
