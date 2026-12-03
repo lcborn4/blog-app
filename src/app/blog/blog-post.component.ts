@@ -105,7 +105,7 @@ export class BlogPostComponent implements OnInit {
   readonly layout = imageLayout();
   readonly siteName = environment.siteName;
   readonly siteHomeUrl = environment.siteHomeUrl;
-  readonly siteHomeLabel = environment.siteHomeLabel || environment.siteName;
+  readonly siteHomeLabel = environment.siteHomeLabel || 'Home';
 
   readonly post = signal<BlogPost | null>(null);
   readonly loading = signal(true);

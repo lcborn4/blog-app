@@ -59,7 +59,7 @@ export class BlogComponent implements OnInit {
 
   readonly siteName = environment.siteName;
   readonly siteHomeUrl = environment.siteHomeUrl;
-  readonly siteHomeLabel = environment.siteHomeLabel || environment.siteName;
+  readonly siteHomeLabel = environment.siteHomeLabel || 'Home';
 
   readonly posts = signal<BlogPost[]>([]);
   readonly loading = signal(true);

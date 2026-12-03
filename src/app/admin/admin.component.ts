@@ -565,7 +565,7 @@ export class AdminComponent implements OnInit, OnDestroy {
 
   readonly layout = imageLayout();
   readonly siteHomeUrl = environment.siteHomeUrl;
-  readonly siteHomeLabel = environment.siteHomeLabel || environment.siteName;
+  readonly siteHomeLabel = environment.siteHomeLabel || 'Home';
 
   readonly posts = signal<BlogPost[]>([]);
   readonly loading = signal(true);

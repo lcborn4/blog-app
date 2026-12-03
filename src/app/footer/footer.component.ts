@@ -12,5 +12,5 @@ import { environment } from '../../environments/environment';
 export class FooterComponent {
   version: string = packageJson.version;
   readonly siteHomeUrl = environment.siteHomeUrl;
-  readonly siteHomeLabel = environment.siteHomeLabel || environment.siteName;
+  readonly siteHomeLabel = environment.siteHomeLabel || 'Home';
 }
