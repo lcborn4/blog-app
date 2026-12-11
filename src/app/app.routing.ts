@@ -17,6 +17,10 @@ export const routes: Routes = [
     loadComponent: () => import('./admin/admin.component').then((m) => m.AdminComponent)
   },
   {
+    path: 'version',
+    loadComponent: () => import('./version/version.component').then((m) => m.VersionComponent)
+  },
+  {
     path: ':slug',
     loadComponent: () => import('./blog/blog-post.component').then((m) => m.BlogPostComponent)
   },
