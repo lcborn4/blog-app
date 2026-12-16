@@ -224,21 +224,6 @@ import { ResizableImage } from './resizable-image.extension';
         background: #eaeef2;
         color: #24292f;
       }
-      .rte-size {
-        height: 1.75rem;
-        margin-left: 0.15rem;
-        border: 0;
-        border-radius: 0.375rem;
-        background: transparent;
-        padding: 0 0.35rem;
-        font-size: 0.75rem;
-        color: #57606a;
-      }
-      .rte-size:hover,
-      .rte-size:focus {
-        background: #eaeef2;
-        outline: none;
-      }
       :host.image-layout-column ::ng-deep .rte-image-node {
         position: relative;
         display: block;
