@@ -26,6 +26,32 @@ function normalizeWidth(value: string | null | undefined): string | null {
   return trimmed;
 }
 
+function readExplicitWidth(element: HTMLElement | null | undefined): string | null {
+  if (!element) return null;
+  return (
+    normalizeWidth(element.getAttribute('data-width')) ||
+    normalizeWidth(element.style?.width) ||
+    normalizeWidth(element.getAttribute('width'))
+  );
+}
+
+/**
+ * Saved markup puts the chosen size on the figure. The img is always
+ * `width: 100%` so it fills that figure. TipTap runs attribute parseHTML
+ * after the figure rule and would otherwise copy the img's 100%.
+ */
+function widthFromParsedElement(element: HTMLElement): string {
+  if (element.tagName === 'FIGURE') {
+    const figureWidth = readExplicitWidth(element);
+    if (figureWidth) return figureWidth;
+    const imgWidth = readExplicitWidth(element.querySelector('img'));
+    if (imgWidth && imgWidth !== '100%') return imgWidth;
+    return '100%';
+  }
+  const img = element.tagName === 'IMG' ? element : element.querySelector('img');
+  return readExplicitWidth(img) || '100%';
+}
+
 function applyWidth(
   dom: HTMLElement,
   img: HTMLImageElement,
@@ -182,18 +208,7 @@ export const ResizableImage = Image.extend({
       ...this.parent?.(),
       width: {
         default: '100%',
-        parseHTML: (element: HTMLElement) => {
-          const img =
-            element.tagName === 'IMG'
-              ? element
-              : element.querySelector?.('img') || element;
-          return (
-            normalizeWidth(
-              (img as HTMLElement).getAttribute?.('width') ||
-                (img as HTMLElement).style?.width
-            ) || '100%'
-          );
-        },
+        parseHTML: (element: HTMLElement) => widthFromParsedElement(element),
         renderHTML: () => ({})
       },
       caption: {
@@ -239,12 +254,7 @@ export const ResizableImage = Image.extend({
             src: img.getAttribute('src'),
             alt: img.getAttribute('alt'),
             title: img.getAttribute('title'),
-            width:
-              normalizeWidth(
-                element.style.width ||
-                  img.getAttribute('width') ||
-                  img.style.width
-              ) || '100%',
+            width: widthFromParsedElement(element),
             caption: element.querySelector('figcaption')?.textContent?.trim() || null
           };
         }
@@ -274,16 +284,14 @@ export const ResizableImage = Image.extend({
     delete imgAttrs['data-caption'];
     delete imgAttrs['width'];
 
-    const figureAttrs =
-      layout === 'column'
-        ? {
-            class: 'blog-figure',
-            style: `width: ${width}; max-width: 100%; margin-left: auto; margin-right: auto;`
-          }
-        : {
-            class: 'blog-figure',
-            style: `width: ${width}; max-width: 100%; display: inline-block; vertical-align: top; margin: 0.5rem 1rem 0.5rem 0;`
-          };
+    const figureAttrs = {
+      class: 'blog-figure',
+      'data-width': width,
+      style:
+        layout === 'column'
+          ? `width: ${width}; max-width: 100%; margin-left: auto; margin-right: auto;`
+          : `width: ${width}; max-width: 100%; display: inline-block; vertical-align: top; margin: 0.5rem 1rem 0.5rem 0;`
+    };
 
     if (caption) {
       return [
