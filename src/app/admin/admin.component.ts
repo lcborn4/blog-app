@@ -1,6 +1,7 @@
 import {
   Component,
   ChangeDetectionStrategy,
+  computed,
   inject,
   OnDestroy,
   OnInit,
@@ -21,6 +22,7 @@ import {
 } from '../blog/blog-api.service';
 import { environment } from '../../environments/environment';
 import { imageLayout } from '../blog/blog-config';
+import { categoryError, categoryLabelList, normalizeCategory } from '../blog/category';
 import { RichTextEditorComponent } from './rich-text-editor.component';
 
 @Component({
@@ -108,6 +110,25 @@ import { RichTextEditorComponent } from './rich-text-editor.component';
             <span class="text-xs text-gray-500">When it happened (can differ from publish day).</span>
           </label>
 
+          <label class="grid gap-1 text-sm text-gray-600">
+            <span>Category</span>
+            <input
+              class="border rounded px-3 py-2 text-gray-900"
+              list="blog-categories"
+              placeholder="Daily"
+              [(ngModel)]="category"
+              name="category"
+            />
+            <datalist id="blog-categories">
+              @for (name of categoryChoices(); track name) {
+                <option [value]="name"></option>
+              }
+            </datalist>
+            <span class="text-xs text-gray-500">
+              Shelf on the index, such as Daily or Golf. Leave blank for none.
+            </span>
+          </label>
+
           <app-rich-text-editor (contentChange)="bodyHtml = $event" />
 
           <div class="flex flex-wrap gap-2">
@@ -171,7 +192,11 @@ import { RichTextEditorComponent } from './rich-text-editor.component';
                       }
                     </div>
                     <div class="text-xs text-gray-500 mt-1">
-                      {{ statusLabel(post.status) }} · {{ post.eventDate | date: 'mediumDate' }}
+                      {{ statusLabel(post.status) }}
+                      @if (post.category) {
+                        · {{ post.category }}
+                      }
+                      · {{ post.eventDate | date: 'mediumDate' }}
                       @if (post.status === 'scheduled' && post.scheduledFor) {
                         · Goes live {{ post.scheduledFor | date: 'medium' }}
                       }
@@ -427,6 +452,9 @@ import { RichTextEditorComponent } from './rich-text-editor.component';
                   <header class="space-y-1">
                     <h4 class="text-2xl font-semibold tracking-tight">{{ rev.title }}</h4>
                     <p class="text-sm text-gray-500">
+                      @if (rev.category) {
+                        {{ rev.category }} ·
+                      }
                       {{ rev.eventDate | date: 'MMMM d, y' }}
                       · {{ statusLabel(rev.status) }}
                     </p>
@@ -483,6 +511,9 @@ import { RichTextEditorComponent } from './rich-text-editor.component';
                 {{ previewTitle() || 'Untitled' }}
               </h1>
               <p class="text-sm text-gray-500">
+                @if (previewCategory()) {
+                  {{ previewCategory() }} ·
+                }
                 {{ previewEventDate() | date: 'MMMM d, y' }}
                 <span class="opacity-70">
                   · {{ editingId() ? 'edit preview' : 'new draft preview' }}
@@ -588,7 +619,14 @@ export class AdminComponent implements OnInit, OnDestroy {
   readonly previewOpen = signal(false);
   readonly previewTitle = signal('');
   readonly previewEventDate = signal('');
+  readonly previewCategory = signal<string | null>(null);
   readonly previewBody = signal<SafeHtml | string>('');
+  readonly categoryChoices = computed(() =>
+    categoryLabelList([
+      ...(environment.categories ?? []),
+      ...this.posts().map((post) => post.category)
+    ])
+  );
 
   readonly historyOpen = signal(false);
   readonly historyPost = signal<BlogPost | null>(null);
@@ -603,6 +641,7 @@ export class AdminComponent implements OnInit, OnDestroy {
 
   title = '';
   eventDate = new Date().toISOString().slice(0, 10);
+  category = '';
   bodyHtml = '';
 
   ngOnInit(): void {
@@ -631,6 +670,7 @@ export class AdminComponent implements OnInit, OnDestroy {
     const html = this.bodyHtml.trim();
     this.previewTitle.set(this.title.trim());
     this.previewEventDate.set(this.eventDate);
+    this.previewCategory.set(normalizeCategory(this.category));
     this.previewBody.set(html ? this.sanitizer.bypassSecurityTrustHtml(html) : '');
     this.previewOpen.set(true);
   }
@@ -649,6 +689,7 @@ export class AdminComponent implements OnInit, OnDestroy {
         this.editingTitle.set(p.title);
         this.title = p.title;
         this.eventDate = p.eventDate;
+        this.category = p.category || '';
         this.bodyHtml = html;
         this.loadingEdit.set(false);
         queueMicrotask(() => {
@@ -668,6 +709,7 @@ export class AdminComponent implements OnInit, OnDestroy {
     this.editingTitle.set('');
     this.title = '';
     this.eventDate = new Date().toISOString().slice(0, 10);
+    this.category = '';
     this.bodyHtml = '';
     this.editor()?.setHtml('');
   }
@@ -675,6 +717,11 @@ export class AdminComponent implements OnInit, OnDestroy {
   savePost(): void {
     if (!this.title.trim()) {
       this.flash('Subject is required', true);
+      return;
+    }
+    const invalidCategory = categoryError(this.category);
+    if (invalidCategory) {
+      this.flash(invalidCategory, true);
       return;
     }
     const html = this.bodyHtml.trim();
@@ -686,6 +733,7 @@ export class AdminComponent implements OnInit, OnDestroy {
     const payload = {
       title: this.title.trim(),
       eventDate: this.eventDate,
+      category: normalizeCategory(this.category),
       excerpt: this.excerptFromHtml(html),
       body: { format: 'html', html }
     };

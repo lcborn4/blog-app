@@ -21,6 +21,8 @@ export interface BlogPost {
   createdAt?: string;
   coverImage: string | null;
   images: BlogImage[];
+  /** Shelf on the index, such as Daily or Golf. Null when unset. */
+  category?: string | null;
 }
 
 export interface BlogPostInput {
@@ -31,6 +33,7 @@ export interface BlogPostInput {
   body?: unknown;
   coverImage?: string | null;
   images?: BlogImage[];
+  category?: string | null;
 }
 
 export type BlogRevisionAction =
@@ -62,4 +65,5 @@ export interface BlogRevision extends BlogRevisionSummary {
   images: BlogImage[];
   publishedAt: string | null;
   scheduledFor: string | null;
+  category?: string | null;
 }

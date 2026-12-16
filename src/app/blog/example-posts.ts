@@ -21,7 +21,8 @@ export const EXAMPLE_POSTS: BlogPost[] = [
     updatedAt: '2026-11-18T15:00:00.000Z',
     createdAt: '2026-11-17T12:00:00.000Z',
     coverImage: null,
-    images: []
+    images: [],
+    category: 'Notes'
   },
   {
     id: 'demo-2',
@@ -46,7 +47,8 @@ export const EXAMPLE_POSTS: BlogPost[] = [
     updatedAt: '2026-10-15T18:30:00.000Z',
     createdAt: '2026-10-15T17:00:00.000Z',
     coverImage: null,
-    images: []
+    images: [],
+    category: 'Daily'
   },
   {
     id: 'demo-3',
@@ -67,7 +69,8 @@ export const EXAMPLE_POSTS: BlogPost[] = [
     updatedAt: '2026-07-04T12:00:00.000Z',
     createdAt: '2026-07-01T09:00:00.000Z',
     coverImage: null,
-    images: []
+    images: [],
+    category: 'Notes'
   },
   {
     id: 'demo-4',
@@ -91,7 +94,8 @@ export const EXAMPLE_POSTS: BlogPost[] = [
     updatedAt: '2025-03-22T10:00:00.000Z',
     createdAt: '2025-03-20T10:00:00.000Z',
     coverImage: null,
-    images: []
+    images: [],
+    category: 'Daily'
   },
   {
     id: 'demo-draft',
@@ -103,6 +107,7 @@ export const EXAMPLE_POSTS: BlogPost[] = [
       html: `<p>Rough notes — not on the public blog until you publish.</p>`
     },
     status: 'draft',
+    category: 'Daily',
     eventDate: '2026-11-20',
     publishedAt: null,
     updatedAt: '2026-11-18T16:00:00.000Z',
@@ -120,6 +125,7 @@ export const EXAMPLE_POSTS: BlogPost[] = [
       html: `<p>This post is scheduled. Public readers will not see it until the cron/API publishes it.</p>`
     },
     status: 'scheduled',
+    category: 'Notes',
     eventDate: '2026-11-25',
     publishedAt: null,
     scheduledFor: '2026-11-25T14:00:00.000Z',

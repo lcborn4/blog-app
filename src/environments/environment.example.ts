@@ -15,6 +15,8 @@ export const environment = {
    * - inline: classic article flow (side-by-side ok)
    */
   imageLayout: 'column' as 'column' | 'inline',
+  /** Shelves on the public index. Leave [] to show only categories posts already use. */
+  categories: ['Daily', 'Golf'],
   blogApiUrl: 'https://abc123.execute-api.us-east-1.amazonaws.com/prod',
   cognito: {
     region: 'us-east-1',

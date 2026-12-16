@@ -72,14 +72,56 @@
         }
       </header>
 
+      @if (!loading() && !error() && categories().length) {
+        <nav class="flex gap-2 overflow-x-auto pb-1" aria-label="Categories">
+          <button
+            type="button"
+            class="shrink-0 rounded-full px-3 py-1 text-sm transition-colors"
+            [class]="
+              !categoryFocus()
+                ? 'bg-blue-600 text-white'
+                : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
+            "
+            [attr.aria-pressed]="!categoryFocus()"
+            (click)="selectCategory('')"
+          >
+            All
+          </button>
+          @for (cat of categories(); track cat.slug) {
+            <button
+              type="button"
+              class="shrink-0 rounded-full px-3 py-1 text-sm transition-colors"
+              [class]="
+                categoryFocus() === cat.slug
+                  ? 'bg-blue-600 text-white'
+                  : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
+              "
+              [attr.aria-pressed]="categoryFocus() === cat.slug"
+              (click)="selectCategory(cat.slug)"
+            >
+              {{ cat.label }}
+              <span class="opacity-70">{{ cat.count }}</span>
+            </button>
+          }
+        </nav>
+      }
+
       @if (loading()) {
         <p class="text-sm text-gray-500">Loading…</p>
       } @else if (error()) {
         <p class="text-sm text-red-600">{{ error() }}</p>
-      } @else if (!posts().length) {
+      } @else if (!posts().length && !categoryFocus()) {
         <p class="text-sm text-gray-500">No posts yet.</p>
       } @else if (!groupedPosts().length) {
-        <p class="text-sm text-gray-500">No posts in that date range.</p>
+        <p class="text-sm text-gray-500">
+          @if (activeCategory(); as cat) {
+            No posts in {{ cat.label }}{{ hasRange() || archiveFocus() ? ' for that date range' : '' }}.
+          } @else if (categoryFocus()) {
+            No posts in that category.
+          } @else {
+            No posts in that date range.
+          }
+        </p>
       } @else {
         <div class="space-y-10">
           @for (group of groupedPosts(); track group.key) {
@@ -101,12 +143,10 @@
                     <a [routerLink]="['/', post.slug]" class="group block space-y-1">
                       <h3 class="text-xl font-medium group-hover:underline">{{ post.title }}</h3>
                       <p class="text-xs text-gray-500">
-                        {{ post.eventDate | date: 'MMMM d, y' }}
-                        @if (postedDiffers(post)) {
-                          <span class="opacity-70">
-                            · Posted {{ post.publishedAt | date: 'MMM d, y' }}
-                          </span>
+                        @if (categoryLabel(post); as label) {
+                          <span>{{ label }} · </span>
                         }
+                        {{ post.eventDate | date: 'MMMM d, y' }}
                       </p>
                       @if (post.excerpt) {
                         <p class="text-gray-700 text-sm mt-2">{{ post.excerpt }}</p>

@@ -4,7 +4,8 @@ import { DomSanitizer, SafeHtml } from '@angular/platform-browser';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { environment } from '../../environments/environment';
 import { imageLayout } from './blog-config';
-import { BlogApiService, BlogPost, postedDayDiffers } from './blog-api.service';
+import { BlogApiService, BlogPost } from './blog-api.service';
+import { categorySlug as toCategorySlug, normalizeCategory } from './category';
 
 @Component({
   standalone: true,
@@ -28,10 +29,16 @@ import { BlogApiService, BlogPost, postedDayDiffers } from './blog-api.service';
         <header class="space-y-2">
           <h1 class="text-3xl font-semibold tracking-tight">{{ p.title }}</h1>
           <p class="text-sm text-gray-500">
-            {{ p.eventDate | date: 'MMMM d, y' }}
-            @if (postedDiffers(p)) {
-              <span class="opacity-70"> · Posted {{ p.publishedAt | date: 'MMM d, y' }}</span>
+            @if (categoryLabel(p); as label) {
+              <a
+                class="hover:text-black"
+                [routerLink]="['/']"
+                [queryParams]="{ category: categorySlug(label) }"
+                >{{ label }}</a
+              >
+              <span> · </span>
             }
+            {{ p.eventDate | date: 'MMMM d, y' }}
           </p>
         </header>
 
@@ -127,8 +134,12 @@ export class BlogPostComponent implements OnInit {
     });
   }
 
-  postedDiffers(post: BlogPost): boolean {
-    return postedDayDiffers(post.eventDate, post.publishedAt);
+  categoryLabel(post: BlogPost): string | null {
+    return normalizeCategory(post.category);
+  }
+
+  categorySlug(label: string): string {
+    return toCategorySlug(label);
   }
 
   private htmlFromBody(body: unknown): string {

@@ -7,6 +7,12 @@ import {
 } from '../src/app/blog/example-posts.ts';
 import { postedDayDiffers } from '../src/app/blog/posted-day.ts';
 import { DemoBlogStore } from '../src/app/blog/demo-blog.store.ts';
+import {
+  categoryError,
+  categoryNav,
+  categorySlug,
+  normalizeCategory
+} from '../src/app/blog/category.ts';
 
 describe('example posts', () => {
   it('includes published posts with unique slugs', () => {
@@ -55,9 +61,46 @@ describe('DemoBlogStore', () => {
     const created = store.createDraft({
       title: 'Fresh idea',
       eventDate: '2026-12-01',
-      excerpt: 'Scratch pad'
+      excerpt: 'Scratch pad',
+      category: '  Golf  '
     });
     assert.equal(created.status, 'draft');
     assert.equal(store.getAdmin(created.id)?.title, 'Fresh idea');
+    assert.equal(created.category, 'Golf');
+  });
+
+  it('moves a post to another category and can clear it', () => {
+    const store = new DemoBlogStore();
+    const post = store.listPublished()[0];
+    assert.ok(post);
+    store.updatePost(post.id, { category: 'golf' });
+    assert.equal(store.getAdmin(post.id)?.category, 'golf');
+    store.updatePost(post.id, { category: '   ' });
+    assert.equal(store.getAdmin(post.id)?.category, null);
+  });
+});
+
+describe('categories', () => {
+  it('files Golf and an emoji label on the same shelf', () => {
+    assert.equal(categorySlug('Golf'), 'golf');
+    assert.equal(categorySlug('⛳️ Golf'), 'golf');
+    assert.equal(normalizeCategory('  Daily  '), 'Daily');
+    assert.equal(categoryError('⛳️'), 'Category needs a letter or number');
+    assert.equal(categoryError(''), null);
+  });
+
+  it('counts published shelves and keeps configured names first', () => {
+    const nav = categoryNav(
+      ['Daily', 'Golf'],
+      examplePublishedPosts().map((post) => post.category)
+    );
+    assert.deepEqual(
+      nav.map((item) => item.label),
+      ['Daily', 'Golf', 'Notes']
+    );
+    const daily = nav.find((item) => item.slug === 'daily');
+    const golf = nav.find((item) => item.slug === 'golf');
+    assert.equal(daily?.count, 2);
+    assert.equal(golf?.count, 0);
   });
 });

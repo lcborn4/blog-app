@@ -16,6 +16,7 @@ import Placeholder from '@tiptap/extension-placeholder';
 import Link from '@tiptap/extension-link';
 import { BlogApiService } from '../blog/blog-api.service';
 import { imageLayout } from '../blog/blog-config';
+import { FontSize } from './font-size.extension';
 import { ResizableImage } from './resizable-image.extension';
 
 @Component({
@@ -38,10 +39,26 @@ import { ResizableImage } from './resizable-image.extension';
       (drop)="onDrop($event)"
     >
       <!-- Toolbar -->
-      <div class="relative z-20 flex flex-wrap items-center gap-0.5 overflow-visible rounded-t-md border-b border-gray-200 bg-gray-50 px-2 py-1.5">
+      <div
+        class="relative z-20 flex flex-wrap items-center gap-0.5 overflow-visible rounded-t-md border-b border-gray-200 bg-gray-50 px-2 py-1.5"
+        (mousedown)="keepEditorSelection($event)"
+      >
         <button type="button" class="rte-btn font-semibold" data-tooltip="Bold" aria-label="Bold" [class.rte-btn-active]="editor()?.isActive('bold')" (click)="editor()?.chain().focus().toggleBold().run()">B</button>
         <button type="button" class="rte-btn italic" data-tooltip="Italic" aria-label="Italic" [class.rte-btn-active]="editor()?.isActive('italic')" (click)="editor()?.chain().focus().toggleItalic().run()">I</button>
-        <button type="button" class="rte-btn" data-tooltip="Heading" aria-label="Heading" [class.rte-btn-active]="editor()?.isActive('heading', { level: 2 })" (click)="editor()?.chain().focus().toggleHeading({ level: 2 }).run()">H</button>
+        <button type="button" class="rte-btn" data-tooltip="Section heading" aria-label="Section heading" [class.rte-btn-active]="editor()?.isActive('heading', { level: 2 })" (click)="editor()?.chain().focus().toggleHeading({ level: 2 }).run()">H2</button>
+        <label class="sr-only" for="rte-font-size">Font size</label>
+        <select
+          id="rte-font-size"
+          class="rte-size"
+          aria-label="Font size"
+          [value]="fontSize()"
+          (mousedown)="rememberSelection()"
+          (change)="setFontSize($any($event.target).value)"
+        >
+          @for (opt of fontSizes; track opt.value) {
+            <option [value]="opt.value">{{ opt.label }}</option>
+          }
+        </select>
         <button type="button" class="rte-btn" data-tooltip="Add link" aria-label="Add link" [class.rte-btn-active]="editor()?.isActive('link')" (click)="openLinkModal()">
           <svg class="size-4" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
             <path d="M6.5 9.5a3 3 0 0 0 4.24.24l1.76-1.76a3 3 0 0 0-4.24-4.24L7.5 4.5" stroke-linecap="round" />
@@ -87,6 +104,18 @@ import { ResizableImage } from './resizable-image.extension';
             </div>
             <div class="space-y-3 px-4 py-4">
               <label class="block space-y-1 text-sm text-gray-700">
+                <span>Text</span>
+                <input
+                  type="text"
+                  class="w-full rounded-md border border-gray-300 px-3 py-2 text-sm text-gray-900 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+                  placeholder="click this"
+                  [value]="linkText()"
+                  (input)="linkText.set($any($event.target).value)"
+                  (keydown.enter)="applyLink(); $event.preventDefault()"
+                  (keydown.escape)="closeLinkModal()"
+                />
+              </label>
+              <label class="block space-y-1 text-sm text-gray-700">
                 <span>URL</span>
                 <input
                   #linkUrlInput
@@ -103,7 +132,7 @@ import { ResizableImage } from './resizable-image.extension';
                 <p class="text-xs text-red-600">{{ linkError() }}</p>
               }
               <p class="text-xs text-gray-500">
-                Select text first to turn it into a link, or the URL will be inserted as the link text.
+                Readers see the text. The address stays hidden.
               </p>
             </div>
             <div class="flex items-center justify-between gap-2 border-t border-gray-200 px-4 py-3">
@@ -194,6 +223,21 @@ import { ResizableImage } from './resizable-image.extension';
       .rte-btn-active {
         background: #eaeef2;
         color: #24292f;
+      }
+      .rte-size {
+        height: 1.75rem;
+        margin-left: 0.15rem;
+        border: 0;
+        border-radius: 0.375rem;
+        background: transparent;
+        padding: 0 0.35rem;
+        font-size: 0.75rem;
+        color: #57606a;
+      }
+      .rte-size:hover,
+      .rte-size:focus {
+        background: #eaeef2;
+        outline: none;
       }
       :host.image-layout-column ::ng-deep .rte-image-node {
         position: relative;
@@ -394,8 +438,18 @@ export class RichTextEditorComponent implements AfterViewInit, OnDestroy {
   readonly uploadError = signal<string | null>(null);
   readonly dragging = signal(false);
   readonly linkModalOpen = signal(false);
+  readonly linkText = signal('');
   readonly linkUrl = signal('https://');
   readonly linkError = signal<string | null>(null);
+  readonly fontSizes = [
+    { value: '', label: 'Normal' },
+    { value: '14px', label: 'Small' },
+    { value: '20px', label: 'Large' },
+    { value: '28px', label: 'Extra large' }
+  ];
+
+  private savedFrom: number | null = null;
+  private savedTo: number | null = null;
 
   private skipEmit = false;
   private dragDepth = 0;
@@ -416,6 +470,7 @@ export class RichTextEditorComponent implements AfterViewInit, OnDestroy {
           HTMLAttributes: { class: 'blog-image' }
         }),
         Link.configure({ openOnClick: false }),
+        FontSize,
         Placeholder.configure({
           placeholder:
             this.layout === 'column'
@@ -472,6 +527,11 @@ export class RichTextEditorComponent implements AfterViewInit, OnDestroy {
   openLinkModal(): void {
     const ed = this.editor();
     if (!ed) return;
+    if (ed.state.selection.empty && ed.isActive('link')) {
+      ed.chain().focus().extendMarkRange('link').run();
+    }
+    const { from, to, empty } = ed.state.selection;
+    this.linkText.set(empty ? '' : ed.state.doc.textBetween(from, to, ''));
     const previous = (ed.getAttributes('link')['href'] as string | undefined) || 'https://';
     this.linkUrl.set(previous);
     this.linkError.set(null);
@@ -510,19 +570,58 @@ export class RichTextEditorComponent implements AfterViewInit, OnDestroy {
       return;
     }
 
-    const { empty } = ed.state.selection;
-    if (empty) {
+    const { from, to, empty } = ed.state.selection;
+    const selected = empty ? '' : ed.state.doc.textBetween(from, to, '');
+    const visible = this.linkText().trim() || selected || url;
+    if (!empty && visible === selected) {
+      ed.chain().focus().extendMarkRange('link').setLink({ href: url }).run();
+    } else {
       ed.chain()
         .focus()
-        .insertContent(`<a href="${escapeHtml(url)}">${escapeHtml(url)}</a>`)
+        .insertContent({
+          type: 'text',
+          text: visible,
+          marks: [{ type: 'link', attrs: { href: url } }]
+        })
         .run();
-    } else {
-      ed.chain().focus().extendMarkRange('link').setLink({ href: url }).run();
     }
 
     this.latestHtml = ed.getHTML();
     this.contentChange.emit(this.latestHtml);
     this.closeLinkModal();
+  }
+
+  fontSize(): string {
+    const size = this.editor()?.getAttributes('fontSize')['size'];
+    return typeof size === 'string' ? size : '';
+  }
+
+  rememberSelection(): void {
+    const selection = this.editor()?.state.selection;
+    if (!selection) return;
+    this.savedFrom = selection.from;
+    this.savedTo = selection.to;
+  }
+
+  setFontSize(size: string): void {
+    const ed = this.editor();
+    if (!ed) return;
+    let chain = ed.chain();
+    if (this.savedFrom != null && this.savedTo != null) {
+      chain = chain.setTextSelection({ from: this.savedFrom, to: this.savedTo });
+    }
+    chain = chain.focus();
+    if (!size) chain.unsetFontSize().run();
+    else chain.setFontSize(size).run();
+    this.savedFrom = null;
+    this.savedTo = null;
+  }
+
+  /** Keep the caret in the post when a toolbar button is pressed. */
+  keepEditorSelection(event: MouseEvent): void {
+    const target = event.target as HTMLElement | null;
+    if (target?.closest('select, input, textarea, option')) return;
+    event.preventDefault();
   }
 
   removeLink(): void {
@@ -636,11 +735,4 @@ export class RichTextEditorComponent implements AfterViewInit, OnDestroy {
   }
 }
 
-function escapeHtml(text: string): string {
-  return text
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
-}
 

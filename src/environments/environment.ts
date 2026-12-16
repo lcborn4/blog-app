@@ -10,6 +10,8 @@ export const environment: BlogEnvironment = {
   appBasePath: '/blog',
   /** column = trip photo diary; inline = classic article */
   imageLayout: 'column',
+  /** Index shelves. A new name typed in admin is kept once a post uses it. */
+  categories: ['Daily', 'Notes'],
   blogApiUrl: 'https://YOUR_API_ID.execute-api.us-east-1.amazonaws.com/prod',
   cognito: {
     region: 'us-east-1',

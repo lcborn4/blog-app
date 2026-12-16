@@ -7,9 +7,12 @@ import {
   signal
 } from '@angular/core';
 import { DatePipe } from '@angular/common';
-import { RouterLink } from '@angular/router';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { map } from 'rxjs';
 import { environment } from '../../environments/environment';
-import { BlogApiService, BlogPost, postedDayDiffers } from './blog-api.service';
+import { BlogApiService, BlogPost } from './blog-api.service';
+import { categoryNav, categorySlug, CategoryNavItem, normalizeCategory } from './category';
 
 export type BlogSort = 'event-desc' | 'event-asc' | 'published-desc' | 'published-asc';
 
@@ -56,6 +59,8 @@ const MONTH_LABELS = [
 })
 export class BlogComponent implements OnInit {
   private readonly api = inject(BlogApiService);
+  private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
 
   readonly siteName = environment.siteName;
   readonly siteHomeUrl = environment.siteHomeUrl;
@@ -70,6 +75,11 @@ export class BlogComponent implements OnInit {
   readonly filtersOpen = signal(false);
   /** Selected archive nav: '' = all, '2025', or '2025-07' */
   readonly archiveFocus = signal('');
+  /** Category slug from ?category=, or '' for every shelf. */
+  readonly categoryFocus = toSignal(
+    this.route.queryParamMap.pipe(map((params) => params.get('category') || '')),
+    { initialValue: this.route.snapshot.queryParamMap.get('category') || '' }
+  );
 
   readonly sortOptions: { value: BlogSort; label: string }[] = [
     { value: 'event-desc', label: 'Event date · newest' },
@@ -88,10 +98,28 @@ export class BlogComponent implements OnInit {
     this.filtersOpen.update((open) => !open);
   }
 
-  /** Years/months built from all posts (not filtered), like GitHub's year rail */
+  readonly categories = computed((): CategoryNavItem[] =>
+    categoryNav(
+      environment.categories ?? [],
+      this.posts().map((post) => post.category)
+    )
+  );
+
+  readonly activeCategory = computed(
+    () => this.categories().find((item) => item.slug === this.categoryFocus()) ?? null
+  );
+
+  /** Posts on the selected shelf, before date filters. */
+  readonly categoryPosts = computed(() => {
+    const focus = this.categoryFocus();
+    if (!focus) return this.posts();
+    return this.posts().filter((post) => this.categorySlugOf(post) === focus);
+  });
+
+  /** Years/months for the current shelf, like GitHub's year rail */
   readonly archive = computed((): ArchiveYear[] => {
     const counts = new Map<string, number>();
-    for (const post of this.posts()) {
+    for (const post of this.categoryPosts()) {
       const date = post.eventDate || '';
       if (!/^\d{4}-\d{2}/.test(date)) continue;
       const year = date.slice(0, 4);
@@ -130,7 +158,7 @@ export class BlogComponent implements OnInit {
     const to = this.rangeTo();
     const focus = this.archiveFocus();
 
-    const list = this.posts().filter((p) => {
+    const list = this.categoryPosts().filter((p) => {
       const date = p.eventDate || '';
       if (from && date < from) return false;
       if (to && date > to) return false;
@@ -215,6 +243,15 @@ export class BlogComponent implements OnInit {
     this.rangeTo.set('');
   }
 
+  selectCategory(slug: string): void {
+    this.archiveFocus.set('');
+    void this.router.navigate([], {
+      relativeTo: this.route,
+      queryParams: { category: slug || null },
+      queryParamsHandling: 'merge'
+    });
+  }
+
   selectAll(): void {
     this.archiveFocus.set('');
   }
@@ -238,8 +275,13 @@ export class BlogComponent implements OnInit {
     return this.archiveFocus() === monthKey;
   }
 
-  postedDiffers(post: BlogPost): boolean {
-    return postedDayDiffers(post.eventDate, post.publishedAt);
+  categoryLabel(post: BlogPost): string | null {
+    return normalizeCategory(post.category);
+  }
+
+  private categorySlugOf(post: BlogPost): string {
+    const label = normalizeCategory(post.category);
+    return label ? categorySlug(label) : '';
   }
 
   private scrollToArchive(key: string): void {

@@ -8,6 +8,11 @@ export interface BlogEnvironment {
   siteHomeLabel: string;
   appBasePath: string;
   imageLayout: ImageLayout;
+  /**
+   * Shelves shown on the index even before a post uses them.
+   * Authors can also type a new name in admin; that name joins this list.
+   */
+  categories?: string[];
   blogApiUrl: string;
   cognito: {
     region: string;

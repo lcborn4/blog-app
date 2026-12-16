@@ -1,3 +1,4 @@
+import { normalizeCategory } from './category';
 import type { BlogPost, BlogPostInput, BlogRevisionSummary } from './blog.types';
 import { EXAMPLE_POSTS } from './example-posts';
 
@@ -54,7 +55,8 @@ export class DemoBlogStore {
       updatedAt: now,
       createdAt: now,
       coverImage: input.coverImage ?? null,
-      images: input.images || []
+      images: input.images || [],
+      category: normalizeCategory(input.category)
     };
     this.posts.unshift(post);
     this.pushRevision(post, 'create');
@@ -63,8 +65,12 @@ export class DemoBlogStore {
 
   updatePost(id: string, input: Partial<BlogPostInput>): BlogPost {
     const post = this.require(id);
+    const next: Partial<BlogPostInput> = { ...input };
+    if ('category' in input) {
+      next.category = normalizeCategory(input.category);
+    }
     Object.assign(post, {
-      ...input,
+      ...next,
       updatedAt: new Date().toISOString()
     });
     this.pushRevision(post, 'update');

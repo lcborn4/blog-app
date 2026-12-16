@@ -47,6 +47,28 @@ function slugify(input) {
     .slice(0, 80);
 }
 
+const CATEGORY_MAX_LENGTH = 48;
+
+/** Keep in sync with src/app/blog/category.ts. */
+function categorySlug(name) {
+  return String(name || '')
+    .toLowerCase()
+    .normalize('NFKD')
+    .replace(/\p{M}/gu, '')
+    .replace(/[^\p{L}\p{N}]+/gu, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, CATEGORY_MAX_LENGTH);
+}
+
+/** { value } or { error }. Blank and omitted both store null. */
+function parseCategory(value) {
+  if (value === undefined || value === null) return { value: null };
+  const text = String(value).replace(/\s+/g, ' ').trim().slice(0, CATEGORY_MAX_LENGTH);
+  if (!text) return { value: null };
+  if (!categorySlug(text)) return { error: 'category needs a letter or number' };
+  return { value: text };
+}
+
 function eventDateKey(eventDate, id) {
   // ISO date preferred: 2025-07-12 — sort newest first with reverse query later
   return `${eventDate}#${id}`;
@@ -86,7 +108,8 @@ function publicPostView(item) {
     publishedAt: item.publishedAt || null,
     updatedAt: item.updatedAt,
     coverImage: item.coverImage || null,
-    images: item.images || []
+    images: item.images || [],
+    category: item.category || null
   };
 }
 
@@ -111,7 +134,8 @@ function snapshotFromPost(post) {
     coverImage: post.coverImage || null,
     images: post.images || [],
     publishedAt: post.publishedAt || null,
-    scheduledFor: post.scheduledFor || null
+    scheduledFor: post.scheduledFor || null,
+    category: post.category || null
   };
 }
 
@@ -138,12 +162,13 @@ function revisionDetailView(item) {
     coverImage: item.coverImage || null,
     images: item.images || [],
     publishedAt: item.publishedAt || null,
-    scheduledFor: item.scheduledFor || null
+    scheduledFor: item.scheduledFor || null,
+    category: item.category || null
   };
 }
 
 function diffChangedFields(before, after) {
-  const fields = ['title', 'excerpt', 'body', 'eventDate', 'slug', 'coverImage', 'images', 'status', 'publishedAt', 'scheduledFor'];
+  const fields = ['title', 'excerpt', 'body', 'eventDate', 'slug', 'coverImage', 'images', 'status', 'publishedAt', 'scheduledFor', 'category'];
   const changed = [];
   for (const field of fields) {
     if (JSON.stringify(before?.[field] ?? null) !== JSON.stringify(after?.[field] ?? null)) {
@@ -319,6 +344,10 @@ function validatePostPayload(body, { partial = false } = {}) {
     if (!Array.isArray(body.images)) return 'images must be an array';
     if (body.images.length > MAX_IMAGES) return `max ${MAX_IMAGES} images per post`;
   }
+  if (body.category !== undefined) {
+    const category = parseCategory(body.category);
+    if (category.error) return category.error;
+  }
   return null;
 }
 
@@ -424,14 +453,15 @@ export async function handler(event) {
         updatedAt: now,
         createdBy: admin.email,
         coverImage: body.coverImage || null,
-        images: Array.isArray(body.images) ? body.images.slice(0, MAX_IMAGES) : []
+        images: Array.isArray(body.images) ? body.images.slice(0, MAX_IMAGES) : [],
+        category: parseCategory(body.category).value
       };
 
       await ddb.send(new PutCommand({ TableName: TABLE, Item: item }));
       await writeRevision(item, {
         action: 'create',
         editedBy: admin.email,
-        changedFields: ['title', 'excerpt', 'body', 'eventDate', 'status']
+        changedFields: ['title', 'excerpt', 'body', 'eventDate', 'status', 'category']
       });
       return response(201, { post: adminPostView(item) });
     }
@@ -495,6 +525,8 @@ export async function handler(event) {
         scheduledFor: revision.scheduledFor ?? null,
         coverImage: revision.coverImage ?? null,
         images: Array.isArray(revision.images) ? revision.images.slice(0, MAX_IMAGES) : [],
+        category:
+          revision.category !== undefined ? revision.category || null : existing.category || null,
         updatedAt: now
       };
 
@@ -544,6 +576,8 @@ export async function handler(event) {
         eventDateKey: eventDateKey(eventDate, existing.id),
         coverImage: body.coverImage !== undefined ? body.coverImage : existing.coverImage,
         images,
+        category:
+          body.category !== undefined ? parseCategory(body.category).value : existing.category || null,
         updatedAt: now
       };
 
