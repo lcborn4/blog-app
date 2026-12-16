@@ -5,6 +5,7 @@ import {
   examplePostBySlug,
   examplePublishedPosts
 } from '../src/app/blog/example-posts.ts';
+import { callbackRedirect } from '../src/app/admin/callback-redirect.ts';
 import { postedDayDiffers } from '../src/app/blog/posted-day.ts';
 import { DemoBlogStore } from '../src/app/blog/demo-blog.store.ts';
 import {
@@ -77,6 +78,23 @@ describe('DemoBlogStore', () => {
     assert.equal(store.getAdmin(post.id)?.category, 'golf');
     store.updatePost(post.id, { category: '   ' });
     assert.equal(store.getAdmin(post.id)?.category, null);
+  });
+});
+
+describe('oauth callback', () => {
+  it('sends a finished sign-in back to admin without an error', () => {
+    assert.deepEqual(callbackRedirect({ ok: true, returnPath: '/admin' }, true), {
+      path: '/admin'
+    });
+  });
+
+  it('treats a reused code as already signed in', () => {
+    assert.deepEqual(callbackRedirect({ ok: false, error: 'missing_pkce' }, true), {
+      path: '/admin'
+    });
+    assert.deepEqual(callbackRedirect({ ok: false, error: 'missing_pkce' }, false), {
+      path: '/admin/login'
+    });
   });
 });
 

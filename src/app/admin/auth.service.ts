@@ -216,9 +216,6 @@ export class AuthService {
     this.email.set(email);
     this.isAuthenticated.set(true);
 
-    // Clean query params from URL
-    window.history.replaceState({}, document.title, url.pathname);
-
     return { ok: true, returnPath: returnPath || '/admin' };
   }
 
