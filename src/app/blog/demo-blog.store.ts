@@ -161,13 +161,13 @@ export class DemoBlogStore {
   private assertMembership(postId: string | null, childIds: string[]): void {
     if (!childIds.length) return;
     if (postId && childIds.includes(postId)) {
-      throw new Error('A master post cannot include itself');
+      throw new Error('A parent post cannot include itself');
     }
     for (const id of childIds) {
       const child = this.getAdmin(id);
       if (!child) throw new Error('One of the included posts no longer exists');
       if (isMasterPost(child)) {
-        throw new Error(`"${child.title}" is a master post and cannot be nested`);
+        throw new Error(`"${child.title}" is a parent post and cannot be nested`);
       }
     }
     if (!postId) return;
@@ -176,7 +176,7 @@ export class DemoBlogStore {
     );
     if (holder) {
       throw new Error(
-        `This post is already inside "${holder.title}". Remove it there before making it a master`
+        `This post is already inside "${holder.title}". Remove it there before making it a parent post`
       );
     }
   }

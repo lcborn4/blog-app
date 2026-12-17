@@ -140,10 +140,10 @@ import { RichTextEditorComponent } from './rich-text-editor.component';
               (change)="setMaster($any($event.target).checked)"
             />
             <span>
-              <span class="font-medium">Master post</span>
+              <span class="font-medium">Parent post</span>
               <span class="block text-xs text-gray-500 mt-0.5">
                 @if (masterLocked()) {
-                  Already inside {{ parentMasterLabel() }}. Remove it there before making this a master.
+                  Already inside {{ parentMasterLabel() }}. Remove it there before making this a parent post.
                 } @else {
                   Append other posts into this one page. Oldest created first, unless you reorder them here.
                 }
@@ -155,7 +155,7 @@ import { RichTextEditorComponent } from './rich-text-editor.component';
             <div class="rounded-md border border-gray-200 p-4 space-y-3">
               <div class="flex flex-wrap items-start justify-between gap-2">
                 <div>
-                  <p class="text-sm font-medium text-gray-900">Posts in this master</p>
+                  <p class="text-sm font-medium text-gray-900">Posts in this parent post</p>
                   <p class="text-xs text-gray-500 mt-0.5">
                     @if (childOrder() === 'manual') {
                       Readers see one page in this order. Drafts stay off the public page until published.
@@ -310,7 +310,7 @@ import { RichTextEditorComponent } from './rich-text-editor.component';
                     <div class="text-xs text-gray-500 mt-1">
                       {{ statusLabel(post.status) }}
                       @if (masterCount(post); as count) {
-                        · Master · {{ count }} {{ count === 1 ? 'post' : 'posts' }}
+                        · Parent · {{ count }} {{ count === 1 ? 'post' : 'posts' }}
                       }
                       @if (parentMasterLabelFor(post.id); as parents) {
                         · In {{ parents }}
@@ -581,7 +581,7 @@ import { RichTextEditorComponent } from './rich-text-editor.component';
                       · {{ statusLabel(rev.status) }}
                       @if (revisionChildTitles(rev); as members) {
                         @if (members.length) {
-                          · Master · {{ members.length }}
+                          · Parent · {{ members.length }}
                         }
                       }
                     </p>

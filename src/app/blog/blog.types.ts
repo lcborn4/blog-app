@@ -26,7 +26,7 @@ export interface BlogPost {
   images: BlogImage[];
   /** Shelf on the index, such as Daily or Golf. Null when unset. */
   category?: string | null;
-  /** Member posts, in stored order. Empty unless this post is a master. */
+  /** Member posts, in stored order. Empty unless this post is a parent post. */
   childIds?: string[];
   /** How readers should order childIds. Defaults to oldest created first. */
   childOrder?: ChildOrder;

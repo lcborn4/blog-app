@@ -76,7 +76,7 @@ function parseChildIds(value) {
   if (value === undefined || value === null) return { value: [] };
   if (!Array.isArray(value)) return { error: 'childIds must be an array' };
   if (value.length > MAX_MASTER_CHILDREN) {
-    return { error: `a master can include at most ${MAX_MASTER_CHILDREN} posts` };
+    return { error: `a parent post can include at most ${MAX_MASTER_CHILDREN} posts` };
   }
   const ids = [];
   const seen = new Set();
@@ -424,7 +424,7 @@ async function listAllPosts() {
 
 async function assertMasterMembership(postId, childIds) {
   if (!childIds.length) return null;
-  if (postId && childIds.includes(postId)) return 'A master post cannot include itself';
+  if (postId && childIds.includes(postId)) return 'A parent post cannot include itself';
 
   const [children, all] = await Promise.all([
     Promise.all(childIds.map((id) => getById(id))),
@@ -434,7 +434,7 @@ async function assertMasterMembership(postId, childIds) {
   for (const child of children) {
     if (!child) return 'One of the included posts no longer exists';
     if (storedChildIds(child).length) {
-      return `"${child.title}" is a master post and cannot be nested`;
+      return `"${child.title}" is a parent post and cannot be nested`;
     }
   }
 
@@ -443,7 +443,7 @@ async function assertMasterMembership(postId, childIds) {
       (post) => post.id !== postId && storedChildIds(post).includes(postId)
     );
     if (holder) {
-      return `This post is already inside "${holder.title}". Remove it there before making it a master`;
+      return `This post is already inside "${holder.title}". Remove it there before making it a parent post`;
     }
   }
   return null;
