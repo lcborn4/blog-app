@@ -1,7 +1,10 @@
-@if (siteHomeUrl) {
-  <footer class="bg-gray-100 text-center py-3 mt-auto space-y-1">
+<footer class="bg-gray-100 text-center py-3 mt-auto space-y-1">
+  @if (siteHomeUrl) {
     <p class="text-sm text-gray-600">
       <a [href]="siteHomeUrl" class="hover:text-black underline underline-offset-2">← {{ siteHomeLabel }}</a>
     </p>
-  </footer>
-}
+  }
+  <p class="text-sm text-gray-600">
+    <a routerLink="/admin" class="hover:text-black underline underline-offset-2">Admin</a>
+  </p>
+</footer>
