@@ -48,6 +48,8 @@ function slugify(input) {
 }
 
 const CATEGORY_MAX_LENGTH = 48;
+const MAX_MASTER_CHILDREN = 100;
+const CHILD_ID = /^[A-Za-z0-9_-]{1,80}$/;
 
 /** Keep in sync with src/app/blog/category.ts. */
 function categorySlug(name) {
@@ -67,6 +69,52 @@ function parseCategory(value) {
   if (!text) return { value: null };
   if (!categorySlug(text)) return { error: 'category needs a letter or number' };
   return { value: text };
+}
+
+/** Keep in sync with normalizeChildIds / orderChildPosts in src/app/blog/master-post.ts. */
+function parseChildIds(value) {
+  if (value === undefined || value === null) return { value: [] };
+  if (!Array.isArray(value)) return { error: 'childIds must be an array' };
+  if (value.length > MAX_MASTER_CHILDREN) {
+    return { error: `a master can include at most ${MAX_MASTER_CHILDREN} posts` };
+  }
+  const ids = [];
+  const seen = new Set();
+  for (const raw of value) {
+    const id = String(raw ?? '').trim();
+    if (!CHILD_ID.test(id)) return { error: 'childIds must be post ids' };
+    if (seen.has(id)) continue;
+    seen.add(id);
+    ids.push(id);
+  }
+  return { value: ids };
+}
+
+function parseChildOrder(value) {
+  if (value === undefined || value === null || value === '') return { value: 'created' };
+  if (value === 'created' || value === 'manual') return { value };
+  return { error: 'childOrder must be created or manual' };
+}
+
+function storedChildIds(item) {
+  return Array.isArray(item?.childIds) ? item.childIds : [];
+}
+
+function storedChildOrder(item) {
+  return item?.childOrder === 'manual' ? 'manual' : 'created';
+}
+
+function orderChildItems(childIds, items, order) {
+  const ids = parseChildIds(childIds).value || [];
+  const byId = new Map(items.filter(Boolean).map((item) => [item.id, item]));
+  const members = ids.map((id) => byId.get(id)).filter(Boolean);
+  if (order === 'manual') return members;
+  return [...members].sort((a, b) => {
+    const aKey = a.createdAt || a.eventDate || '';
+    const bKey = b.createdAt || b.eventDate || '';
+    if (aKey === bKey) return ids.indexOf(a.id) - ids.indexOf(b.id);
+    return aKey < bKey ? -1 : 1;
+  });
 }
 
 function eventDateKey(eventDate, id) {
@@ -109,7 +157,9 @@ function publicPostView(item) {
     updatedAt: item.updatedAt,
     coverImage: item.coverImage || null,
     images: item.images || [],
-    category: item.category || null
+    category: item.category || null,
+    childIds: storedChildIds(item),
+    childOrder: storedChildOrder(item)
   };
 }
 
@@ -135,7 +185,9 @@ function snapshotFromPost(post) {
     images: post.images || [],
     publishedAt: post.publishedAt || null,
     scheduledFor: post.scheduledFor || null,
-    category: post.category || null
+    category: post.category || null,
+    childIds: storedChildIds(post),
+    childOrder: storedChildOrder(post)
   };
 }
 
@@ -163,12 +215,14 @@ function revisionDetailView(item) {
     images: item.images || [],
     publishedAt: item.publishedAt || null,
     scheduledFor: item.scheduledFor || null,
-    category: item.category || null
+    category: item.category || null,
+    childIds: storedChildIds(item),
+    childOrder: storedChildOrder(item)
   };
 }
 
 function diffChangedFields(before, after) {
-  const fields = ['title', 'excerpt', 'body', 'eventDate', 'slug', 'coverImage', 'images', 'status', 'publishedAt', 'scheduledFor', 'category'];
+  const fields = ['title', 'excerpt', 'body', 'eventDate', 'slug', 'coverImage', 'images', 'status', 'publishedAt', 'scheduledFor', 'category', 'childIds', 'childOrder'];
   const changed = [];
   for (const field of fields) {
     if (JSON.stringify(before?.[field] ?? null) !== JSON.stringify(after?.[field] ?? null)) {
@@ -348,7 +402,104 @@ function validatePostPayload(body, { partial = false } = {}) {
     const category = parseCategory(body.category);
     if (category.error) return category.error;
   }
+  if (body.childIds !== undefined) {
+    const childIds = parseChildIds(body.childIds);
+    if (childIds.error) return childIds.error;
+  }
+  if (body.childOrder !== undefined) {
+    const childOrder = parseChildOrder(body.childOrder);
+    if (childOrder.error) return childOrder.error;
+  }
   return null;
+}
+
+async function listAllPosts() {
+  const [drafts, scheduled, published] = await Promise.all([
+    listByStatus('draft'),
+    listByStatus('scheduled'),
+    listByStatus('published')
+  ]);
+  return [...drafts, ...scheduled, ...published];
+}
+
+async function assertMasterMembership(postId, childIds) {
+  if (!childIds.length) return null;
+  if (postId && childIds.includes(postId)) return 'A master post cannot include itself';
+
+  const [children, all] = await Promise.all([
+    Promise.all(childIds.map((id) => getById(id))),
+    postId ? listAllPosts() : Promise.resolve([])
+  ]);
+
+  for (const child of children) {
+    if (!child) return 'One of the included posts no longer exists';
+    if (storedChildIds(child).length) {
+      return `"${child.title}" is a master post and cannot be nested`;
+    }
+  }
+
+  if (postId) {
+    const holder = all.find(
+      (post) => post.id !== postId && storedChildIds(post).includes(postId)
+    );
+    if (holder) {
+      return `This post is already inside "${holder.title}". Remove it there before making it a master`;
+    }
+  }
+  return null;
+}
+
+function sectionView(item) {
+  return {
+    id: item.id,
+    slug: item.slug,
+    title: item.title,
+    eventDate: item.eventDate,
+    body: item.body || { type: 'doc', content: [] },
+    createdAt: item.createdAt || null
+  };
+}
+
+async function loadSections(item) {
+  const ids = storedChildIds(item);
+  if (!ids.length) return [];
+  const loaded = await Promise.all(ids.map((id) => getById(id)));
+  return orderChildItems(ids, loaded, storedChildOrder(item))
+    .filter((child) => child.status === 'published')
+    .map(sectionView);
+}
+
+async function detachChildFromMasters(childId) {
+  const posts = await listAllPosts();
+  const masters = posts.filter((post) => storedChildIds(post).includes(childId));
+  const now = new Date().toISOString();
+  await Promise.all(
+    masters.map((post) => {
+      const childIds = storedChildIds(post).filter((id) => id !== childId);
+      return ddb.send(
+        new UpdateCommand({
+          TableName: TABLE,
+          Key: { id: post.id },
+          UpdateExpression:
+            'SET childIds = :childIds, childOrder = :childOrder, updatedAt = :updatedAt',
+          ExpressionAttributeValues: {
+            ':childIds': childIds,
+            ':childOrder': childIds.length ? storedChildOrder(post) : 'created',
+            ':updatedAt': now
+          }
+        })
+      );
+    })
+  );
+}
+
+function membershipFromBody(body, existing) {
+  const childIds =
+    body.childIds !== undefined ? parseChildIds(body.childIds).value : storedChildIds(existing);
+  let childOrder =
+    body.childOrder !== undefined ? parseChildOrder(body.childOrder).value : storedChildOrder(existing);
+  if (!childIds.length) childOrder = 'created';
+  return { childIds, childOrder };
 }
 
 function normalizePath(event) {
@@ -391,7 +542,9 @@ export async function handler(event) {
       if (!item || item.status !== 'published') {
         return response(404, { error: 'Post not found' });
       }
-      return response(200, { post: publicPostView(item) });
+      const post = publicPostView(item);
+      post.sections = await loadSections(item);
+      return response(200, { post });
     }
 
     if (method === 'GET' && path.startsWith('/archive/')) {
@@ -438,6 +591,10 @@ export async function handler(event) {
         slug = `${baseSlug}-${attempt}`;
       }
 
+      const membership = membershipFromBody(body, {});
+      const membershipError = await assertMasterMembership(null, membership.childIds);
+      if (membershipError) return response(400, { error: membershipError });
+
       const item = {
         id,
         slug,
@@ -454,14 +611,16 @@ export async function handler(event) {
         createdBy: admin.email,
         coverImage: body.coverImage || null,
         images: Array.isArray(body.images) ? body.images.slice(0, MAX_IMAGES) : [],
-        category: parseCategory(body.category).value
+        category: parseCategory(body.category).value,
+        childIds: membership.childIds,
+        childOrder: membership.childOrder
       };
 
       await ddb.send(new PutCommand({ TableName: TABLE, Item: item }));
       await writeRevision(item, {
         action: 'create',
         editedBy: admin.email,
-        changedFields: ['title', 'excerpt', 'body', 'eventDate', 'status', 'category']
+        changedFields: ['title', 'excerpt', 'body', 'eventDate', 'status', 'category', 'childIds', 'childOrder']
       });
       return response(201, { post: adminPostView(item) });
     }
@@ -497,6 +656,17 @@ export async function handler(event) {
       const revision = await getRevision(params.id, params.revisionId);
       if (!revision) return response(404, { error: 'Revision not found' });
 
+      const parsedIds = Array.isArray(revision.childIds) ? parseChildIds(revision.childIds) : { value: [] };
+      if (parsedIds.error) return response(400, { error: parsedIds.error });
+      const childIds = parsedIds.value;
+      const childOrder = !childIds.length
+        ? 'created'
+        : revision.childOrder === 'manual'
+          ? 'manual'
+          : 'created';
+      const membershipError = await assertMasterMembership(existing.id, childIds);
+      if (membershipError) return response(400, { error: membershipError });
+
       await writeRevision(existing, {
         action: 'restore',
         editedBy: admin.email,
@@ -512,6 +682,7 @@ export async function handler(event) {
       }
 
       const now = new Date().toISOString();
+
       const item = {
         ...existing,
         slug,
@@ -527,6 +698,8 @@ export async function handler(event) {
         images: Array.isArray(revision.images) ? revision.images.slice(0, MAX_IMAGES) : [],
         category:
           revision.category !== undefined ? revision.category || null : existing.category || null,
+        childIds,
+        childOrder,
         updatedAt: now
       };
 
@@ -565,6 +738,9 @@ export async function handler(event) {
         body.images !== undefined
           ? body.images.slice(0, MAX_IMAGES)
           : existing.images || [];
+      const membership = membershipFromBody(body, existing);
+      const membershipError = await assertMasterMembership(existing.id, membership.childIds);
+      if (membershipError) return response(400, { error: membershipError });
 
       const item = {
         ...existing,
@@ -578,6 +754,8 @@ export async function handler(event) {
         images,
         category:
           body.category !== undefined ? parseCategory(body.category).value : existing.category || null,
+        childIds: membership.childIds,
+        childOrder: membership.childOrder,
         updatedAt: now
       };
 
@@ -729,6 +907,7 @@ export async function handler(event) {
     if (method === 'DELETE' && params.id && path.match(/^\/admin\/posts\/[^/]+$/)) {
       const existing = await getById(params.id);
       if (!existing) return response(404, { error: 'Post not found' });
+      await detachChildFromMasters(existing.id);
       await ddb.send(new DeleteCommand({ TableName: TABLE, Key: { id: existing.id } }));
       await deleteRevisionsForPost(existing.id);
       return response(200, { ok: true });

@@ -13,6 +13,7 @@ import { map } from 'rxjs';
 import { environment } from '../../environments/environment';
 import { BlogApiService, BlogPost } from './blog-api.service';
 import { categoryNav, categorySlug, CategoryNavItem, normalizeCategory } from './category';
+import { masterCount as countMasterPosts } from './master-post';
 
 export type BlogSort = 'event-desc' | 'event-asc' | 'published-desc' | 'published-asc';
 
@@ -277,6 +278,16 @@ export class BlogComponent implements OnInit {
 
   categoryLabel(post: BlogPost): string | null {
     return normalizeCategory(post.category);
+  }
+
+  isMaster(post: BlogPost): boolean {
+    return countMasterPosts(post) > 0;
+  }
+
+  /** Published members that are on this index. Drafts are not in the list. */
+  masterCount(post: BlogPost): number {
+    const visible = new Set(this.posts().map((item) => item.id));
+    return (post.childIds || []).filter((id) => visible.has(id)).length;
   }
 
   private categorySlugOf(post: BlogPost): string {

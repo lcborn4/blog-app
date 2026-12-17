@@ -94,7 +94,13 @@ export class BlogApiService {
 
   createDraft(input: BlogPostInput): Observable<{ post: BlogPost }> {
     if (this.demo) {
-      return of({ post: demoBlogStore.createDraft(input) }).pipe(delay(80));
+      try {
+        return of({ post: demoBlogStore.createDraft(input) }).pipe(delay(80));
+      } catch (err) {
+        return throwError(() => ({
+          error: { error: err instanceof Error ? err.message : 'Save failed' }
+        }));
+      }
     }
     return this.http.post<{ post: BlogPost }>(`${this.baseUrl}/admin/posts`, input, {
       headers: this.authHeaders()
@@ -105,8 +111,10 @@ export class BlogApiService {
     if (this.demo) {
       try {
         return of({ post: demoBlogStore.updatePost(id, input) }).pipe(delay(80));
-      } catch {
-        return throwError(() => ({ error: { error: 'Post not found' } }));
+      } catch (err) {
+        return throwError(() => ({
+          error: { error: err instanceof Error ? err.message : 'Post not found' }
+        }));
       }
     }
     return this.http.put<{ post: BlogPost }>(`${this.baseUrl}/admin/posts/${id}`, input, {

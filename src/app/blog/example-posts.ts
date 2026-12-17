@@ -98,6 +98,81 @@ export const EXAMPLE_POSTS: BlogPost[] = [
     category: 'Daily'
   },
   {
+    id: 'demo-paris',
+    slug: 'paris',
+    title: 'Paris',
+    excerpt: 'First stop.',
+    body: {
+      format: 'html',
+      html: '<p>Walked the river and wrote this down the day we arrived.</p>'
+    },
+    status: 'published',
+    eventDate: '2026-06-01',
+    publishedAt: '2026-06-01T18:00:00.000Z',
+    updatedAt: '2026-06-01T18:00:00.000Z',
+    createdAt: '2026-06-01T08:00:00.000Z',
+    coverImage: null,
+    images: [],
+    category: 'Daily'
+  },
+  {
+    id: 'demo-lyon',
+    slug: 'lyon',
+    title: 'Lyon',
+    excerpt: 'Second stop.',
+    body: {
+      format: 'html',
+      html: '<p>Markets in the morning, then a long lunch.</p>'
+    },
+    status: 'published',
+    eventDate: '2026-06-03',
+    publishedAt: '2026-06-03T18:00:00.000Z',
+    updatedAt: '2026-06-03T18:00:00.000Z',
+    createdAt: '2026-06-03T08:00:00.000Z',
+    coverImage: null,
+    images: [],
+    category: 'Daily'
+  },
+  {
+    id: 'demo-nice',
+    slug: 'nice',
+    title: 'Nice',
+    excerpt: 'Third stop.',
+    body: {
+      format: 'html',
+      html: '<p>The promenade after the train from Lyon.</p>'
+    },
+    status: 'published',
+    eventDate: '2026-06-05',
+    publishedAt: '2026-06-05T18:00:00.000Z',
+    updatedAt: '2026-06-05T18:00:00.000Z',
+    createdAt: '2026-06-05T08:00:00.000Z',
+    coverImage: null,
+    images: [],
+    category: 'Daily'
+  },
+  {
+    id: 'demo-france',
+    slug: 'france',
+    title: 'France',
+    excerpt: 'Paris, Lyon, and Nice on one page.',
+    body: {
+      format: 'html',
+      html: '<p>The whole trip, oldest note first.</p>'
+    },
+    status: 'published',
+    eventDate: '2026-06-08',
+    publishedAt: '2026-06-08T12:00:00.000Z',
+    updatedAt: '2026-06-08T12:00:00.000Z',
+    createdAt: '2026-06-08T12:00:00.000Z',
+    coverImage: null,
+    images: [],
+    category: 'Daily',
+    // Stored out of creation order on purpose. Readers still see oldest first.
+    childIds: ['demo-nice', 'demo-lyon', 'demo-paris', 'demo-draft'],
+    childOrder: 'created'
+  },
+  {
     id: 'demo-draft',
     slug: 'draft-ideas-for-next-week',
     title: 'Draft: ideas for next week',

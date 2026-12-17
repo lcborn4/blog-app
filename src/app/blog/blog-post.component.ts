@@ -42,12 +42,29 @@ import { categorySlug as toCategorySlug, normalizeCategory } from './category';
           </p>
         </header>
 
-        <div
-          class="prose prose-neutral max-w-none blog-body"
-          [class.image-layout-column]="layout === 'column'"
-          [class.image-layout-inline]="layout === 'inline'"
-          [innerHTML]="bodyHtml()"
-        ></div>
+        @if (bodyHtml()) {
+          <div
+            class="prose prose-neutral max-w-none blog-body"
+            [class.image-layout-column]="layout === 'column'"
+            [class.image-layout-inline]="layout === 'inline'"
+            [innerHTML]="bodyHtml()"
+          ></div>
+        }
+
+        @for (section of sections(); track section.id) {
+          <section class="space-y-3 border-t border-gray-200 pt-8">
+            <h2 class="text-2xl font-semibold tracking-tight">{{ section.title }}</h2>
+            <p class="text-sm text-gray-500">{{ section.eventDate | date: 'MMMM d, y' }}</p>
+            @if (section.html) {
+              <div
+                class="prose prose-neutral max-w-none blog-body"
+                [class.image-layout-column]="layout === 'column'"
+                [class.image-layout-inline]="layout === 'inline'"
+                [innerHTML]="section.html"
+              ></div>
+            }
+          </section>
+        }
       }
     </article>
   `,
@@ -117,14 +134,26 @@ export class BlogPostComponent implements OnInit {
   readonly post = signal<BlogPost | null>(null);
   readonly loading = signal(true);
   readonly error = signal<string | null>(null);
-  readonly bodyHtml = signal<SafeHtml>('');
+  readonly bodyHtml = signal<SafeHtml | ''>('');
+  readonly sections = signal<{ id: string; title: string; eventDate: string; html: SafeHtml | '' }[]>(
+    []
+  );
 
   ngOnInit(): void {
     const slug = this.route.snapshot.paramMap.get('slug') || '';
     this.api.getPublished(slug).subscribe({
       next: (res) => {
         this.post.set(res.post);
-        this.bodyHtml.set(this.sanitizer.bypassSecurityTrustHtml(this.htmlFromBody(res.post.body)));
+        const intro = this.htmlFromBody(res.post.body);
+        this.bodyHtml.set(this.visibleHtml(intro));
+        this.sections.set(
+          (res.post.sections || []).map((section) => ({
+            id: section.id,
+            title: section.title,
+            eventDate: section.eventDate,
+            html: this.visibleHtml(this.htmlFromBody(section.body))
+          }))
+        );
         this.loading.set(false);
       },
       error: (err) => {
@@ -140,6 +169,12 @@ export class BlogPostComponent implements OnInit {
 
   categorySlug(label: string): string {
     return toCategorySlug(label);
+  }
+
+  private visibleHtml(html: string): SafeHtml | '' {
+    const text = html.replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').trim();
+    if (!text && !/<img\b/i.test(html)) return '';
+    return this.sanitizer.bypassSecurityTrustHtml(html);
   }
 
   private htmlFromBody(body: unknown): string {

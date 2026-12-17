@@ -1,5 +1,8 @@
 export type BlogStatus = 'draft' | 'scheduled' | 'published';
 
+/** created = oldest first. manual = the stored childIds sequence. */
+export type ChildOrder = 'created' | 'manual';
+
 export interface BlogImage {
   url: string;
   alt?: string;
@@ -23,6 +26,21 @@ export interface BlogPost {
   images: BlogImage[];
   /** Shelf on the index, such as Daily or Golf. Null when unset. */
   category?: string | null;
+  /** Member posts, in stored order. Empty unless this post is a master. */
+  childIds?: string[];
+  /** How readers should order childIds. Defaults to oldest created first. */
+  childOrder?: ChildOrder;
+  /** Published members in read order. Present on the single public post. */
+  sections?: BlogSection[];
+}
+
+export interface BlogSection {
+  id: string;
+  slug: string;
+  title: string;
+  eventDate: string;
+  body: unknown;
+  createdAt?: string | null;
 }
 
 export interface BlogPostInput {
@@ -34,6 +52,8 @@ export interface BlogPostInput {
   coverImage?: string | null;
   images?: BlogImage[];
   category?: string | null;
+  childIds?: string[];
+  childOrder?: ChildOrder;
 }
 
 export type BlogRevisionAction =
@@ -66,4 +86,6 @@ export interface BlogRevision extends BlogRevisionSummary {
   publishedAt: string | null;
   scheduledFor: string | null;
   category?: string | null;
+  childIds?: string[];
+  childOrder?: ChildOrder;
 }
