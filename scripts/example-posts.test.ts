@@ -14,7 +14,6 @@ import {
   categorySlug,
   normalizeCategory
 } from '../src/app/blog/category.ts';
-import { displayChildIds, orderChildPosts } from '../src/app/blog/master-post.ts';
 
 describe('example posts', () => {
   it('includes published posts with unique slugs', () => {
@@ -71,44 +70,6 @@ describe('DemoBlogStore', () => {
     assert.equal(created.category, 'Golf');
   });
 
-  it('stitches a master post oldest-first and leaves drafts out', () => {
-    const store = new DemoBlogStore();
-    const france = store.getPublished('france');
-    assert.ok(france);
-    assert.deepEqual(
-      france.sections?.map((section) => section.title),
-      ['Paris', 'Lyon', 'Nice']
-    );
-  });
-
-  it('keeps a manual order and drops a deleted member', () => {
-    const store = new DemoBlogStore();
-    const france = store.getAdmin('demo-france');
-    assert.ok(france);
-    store.updatePost(france.id, {
-      childIds: ['demo-nice', 'demo-paris', 'demo-lyon'],
-      childOrder: 'manual'
-    });
-    assert.deepEqual(
-      store.getPublished('france')?.sections?.map((section) => section.title),
-      ['Nice', 'Paris', 'Lyon']
-    );
-    store.deletePost('demo-paris');
-    assert.deepEqual(store.getAdmin('demo-france')?.childIds, ['demo-nice', 'demo-lyon']);
-  });
-
-  it('refuses to nest a master or to master a post that already belongs to one', () => {
-    const store = new DemoBlogStore();
-    assert.throws(
-      () => store.updatePost('demo-paris', { childIds: ['demo-lyon'], childOrder: 'manual' }),
-      /already inside/
-    );
-    assert.throws(
-      () => store.updatePost('demo-france', { childIds: ['demo-france'] }),
-      /cannot include itself|cannot be nested|no longer exists/
-    );
-  });
-
   it('moves a post to another category and can clear it', () => {
     const store = new DemoBlogStore();
     const post = store.listPublished()[0];
@@ -134,26 +95,6 @@ describe('oauth callback', () => {
     assert.deepEqual(callbackRedirect({ ok: false, error: 'missing_pkce' }, false), {
       path: '/admin/login'
     });
-  });
-});
-
-describe('master post order', () => {
-  const posts = [
-    { id: 'a', createdAt: '2026-06-03T00:00:00.000Z', eventDate: '2026-06-03' },
-    { id: 'b', createdAt: '2026-06-01T00:00:00.000Z', eventDate: '2026-06-01' },
-    { id: 'c', createdAt: '2026-06-02T00:00:00.000Z', eventDate: '2026-06-02' }
-  ];
-
-  it('sorts by created time unless the order is manual', () => {
-    assert.deepEqual(
-      orderChildPosts(['a', 'b', 'c'], posts, 'created').map((post) => post.id),
-      ['b', 'c', 'a']
-    );
-    assert.deepEqual(
-      orderChildPosts(['a', 'b', 'c'], posts, 'manual').map((post) => post.id),
-      ['a', 'b', 'c']
-    );
-    assert.deepEqual(displayChildIds(['a', 'missing', 'b'], posts, 'created'), ['b', 'a', 'missing']);
   });
 });
 

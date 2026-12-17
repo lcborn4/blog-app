@@ -155,10 +155,10 @@ export const EXAMPLE_POSTS: BlogPost[] = [
     id: 'demo-france',
     slug: 'france',
     title: 'France',
-    excerpt: 'Paris, Lyon, and Nice on one page.',
+    excerpt: 'Notes from the trip.',
     body: {
       format: 'html',
-      html: '<p>The whole trip, oldest note first.</p>'
+      html: '<p>Notes from the trip, kept in one post.</p>'
     },
     status: 'published',
     eventDate: '2026-06-08',
@@ -167,10 +167,7 @@ export const EXAMPLE_POSTS: BlogPost[] = [
     createdAt: '2026-06-08T12:00:00.000Z',
     coverImage: null,
     images: [],
-    category: 'Daily',
-    // Stored out of creation order on purpose. Readers still see oldest first.
-    childIds: ['demo-nice', 'demo-lyon', 'demo-paris', 'demo-draft'],
-    childOrder: 'created'
+    category: 'Daily'
   },
   {
     id: 'demo-draft',

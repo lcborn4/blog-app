@@ -23,8 +23,6 @@ import {
 import { environment } from '../../environments/environment';
 import { imageLayout } from '../blog/blog-config';
 import { categoryError, categoryLabelList, normalizeCategory } from '../blog/category';
-import { displayChildIds, masterCount as countMasterPosts, orderChildPosts } from '../blog/master-post';
-import type { ChildOrder } from '../blog/blog.types';
 import { RichTextEditorComponent } from './rich-text-editor.component';
 
 @Component({
@@ -53,9 +51,27 @@ import { RichTextEditorComponent } from './rich-text-editor.component';
       <section
         id="post-editor"
         class="space-y-4 border-t pt-8"
-        [class.edit-mode]="!!editingId()"
+        [class.edit-mode]="!!editingId() || !!addingTo()"
       >
-        @if (editingId()) {
+        @if (addingTo(); as parent) {
+          <div
+            class="flex flex-col gap-2 rounded-md border border-sky-300 bg-sky-50 px-4 py-3 sm:flex-row sm:items-center sm:justify-between"
+          >
+            <div>
+              <p class="text-sm font-semibold text-sky-950">Adding to “{{ parent.title }}”</p>
+              <p class="text-xs text-sky-900/80 mt-0.5">
+                Write a new post. Saving adds it to the end of that post and keeps the new post in the list.
+              </p>
+            </div>
+            <button
+              type="button"
+              class="shrink-0 rounded-md border border-sky-400 bg-white px-3 py-1.5 text-sm text-sky-950 hover:bg-sky-100"
+              (click)="cancelEdit()"
+            >
+              Cancel
+            </button>
+          </div>
+        } @else if (editingId()) {
           <div
             class="flex flex-col gap-2 rounded-md border border-amber-300 bg-amber-50 px-4 py-3 sm:flex-row sm:items-center sm:justify-between"
           >
@@ -84,15 +100,22 @@ import { RichTextEditorComponent } from './rich-text-editor.component';
 
         <div class="flex items-center justify-between gap-3">
           <h2 class="text-xl font-medium">
-            {{ editingId() ? 'Edit post' : 'Write a new post' }}
+            @if (addingTo(); as parent) {
+              Add to “{{ parent.title }}”
+            } @else if (editingId()) {
+              Edit post
+            } @else {
+              Write a new post
+            }
           </h2>
         </div>
 
         <div
           class="grid gap-3 rounded-md p-1"
-          [class.ring-2]="!!editingId()"
+          [class.ring-2]="!!editingId() || !!addingTo()"
           [class.ring-amber-300]="!!editingId()"
-          [class.ring-offset-2]="!!editingId()"
+          [class.ring-sky-300]="!!addingTo()"
+          [class.ring-offset-2]="!!editingId() || !!addingTo()"
         >
           <input
             class="border rounded px-3 py-2"
@@ -131,120 +154,6 @@ import { RichTextEditorComponent } from './rich-text-editor.component';
             </span>
           </label>
 
-          <label class="flex items-start gap-2 text-sm text-gray-800">
-            <input
-              type="checkbox"
-              class="mt-1"
-              [checked]="isMaster()"
-              [disabled]="masterLocked()"
-              (change)="setMaster($any($event.target).checked)"
-            />
-            <span>
-              <span class="font-medium">Parent post</span>
-              <span class="block text-xs text-gray-500 mt-0.5">
-                @if (masterLocked()) {
-                  Already inside {{ parentMasterLabel() }}. Remove it there before making this a parent post.
-                } @else {
-                  Append other posts into this one page. Oldest created first, unless you reorder them here.
-                }
-              </span>
-            </span>
-          </label>
-
-          @if (isMaster()) {
-            <div class="rounded-md border border-gray-200 p-4 space-y-3">
-              <div class="flex flex-wrap items-start justify-between gap-2">
-                <div>
-                  <p class="text-sm font-medium text-gray-900">Posts in this parent post</p>
-                  <p class="text-xs text-gray-500 mt-0.5">
-                    @if (childOrder() === 'manual') {
-                      Readers see one page in this order. Drafts stay off the public page until published.
-                    } @else {
-                      Readers see one page, oldest created first. Drafts stay off the public page until published.
-                    }
-                  </p>
-                </div>
-                @if (childIds().length > 1 && childOrder() === 'manual') {
-                  <button
-                    type="button"
-                    class="text-sm border rounded px-3 py-1 hover:bg-gray-50"
-                    (click)="orderChildrenByCreated()"
-                  >
-                    Order by created
-                  </button>
-                }
-              </div>
-
-              @if (!childIds().length) {
-                <p class="text-sm text-gray-500">No posts added yet.</p>
-              } @else {
-                <ol class="divide-y rounded border">
-                  @for (id of childIds(); track id; let i = $index) {
-                    <li class="flex items-center justify-between gap-3 px-3 py-2">
-                      <div class="min-w-0">
-                        <div class="truncate text-sm font-medium">{{ childTitle(id) }}</div>
-                        <div class="text-xs text-gray-500">
-                          @if (childCreated(id); as created) {
-                            Created {{ created | date: 'mediumDate' }} ·
-                          }
-                          {{ childStatusLabel(id) }}
-                        </div>
-                      </div>
-                      <div class="flex shrink-0 gap-1">
-                        <button
-                          type="button"
-                          class="rounded border px-2 py-1 text-sm hover:bg-gray-50 disabled:opacity-40"
-                          [disabled]="i === 0"
-                          (click)="moveChild(i, -1)"
-                        >
-                          Up
-                        </button>
-                        <button
-                          type="button"
-                          class="rounded border px-2 py-1 text-sm hover:bg-gray-50 disabled:opacity-40"
-                          [disabled]="i === childIds().length - 1"
-                          (click)="moveChild(i, 1)"
-                        >
-                          Down
-                        </button>
-                        <button
-                          type="button"
-                          class="rounded border px-2 py-1 text-sm text-red-700 hover:bg-red-50"
-                          (click)="removeChild(i)"
-                        >
-                          Remove
-                        </button>
-                      </div>
-                    </li>
-                  }
-                </ol>
-              }
-
-              <div class="flex flex-wrap gap-2">
-                <select
-                  class="min-w-[12rem] rounded border px-3 py-2 text-sm text-gray-900"
-                  [(ngModel)]="childToAdd"
-                  name="childToAdd"
-                >
-                  <option value="">Add a post…</option>
-                  @for (candidate of addablePosts(); track candidate.id) {
-                    <option [value]="candidate.id">{{ candidate.title }}</option>
-                  }
-                </select>
-                <button
-                  type="button"
-                  class="rounded-md border border-gray-300 bg-white px-4 py-2 text-sm hover:bg-gray-50 disabled:opacity-40"
-                  [disabled]="!childToAdd"
-                  (click)="addSelectedChild()"
-                >
-                  Add
-                </button>
-              </div>
-            </div>
-
-            <p class="text-xs text-gray-500">Intro (optional). Included posts are appended after it.</p>
-          }
-
           <app-rich-text-editor (contentChange)="bodyHtml = $event" />
 
           <div class="flex flex-wrap gap-2">
@@ -258,7 +167,13 @@ import { RichTextEditorComponent } from './rich-text-editor.component';
             <button
               type="button"
               class="rounded-md px-4 py-2 text-sm text-white"
-              [class]="editingId() ? 'bg-amber-700 hover:bg-amber-800' : 'bg-black hover:bg-gray-800'"
+              [class]="
+                editingId()
+                  ? 'bg-amber-700 hover:bg-amber-800'
+                  : addingTo()
+                    ? 'bg-sky-800 hover:bg-sky-900'
+                    : 'bg-black hover:bg-gray-800'
+              "
               [disabled]="saving()"
               (click)="savePost()"
             >
@@ -266,11 +181,13 @@ import { RichTextEditorComponent } from './rich-text-editor.component';
                 Saving…
               } @else if (editingId()) {
                 Save changes
+              } @else if (addingTo()) {
+                Add to post
               } @else {
                 Save new draft
               }
             </button>
-            @if (editingId()) {
+            @if (editingId() || addingTo()) {
               <button
                 type="button"
                 class="rounded-md border border-gray-300 bg-white px-4 py-2 text-sm text-gray-700 hover:bg-gray-50"
@@ -295,6 +212,7 @@ import { RichTextEditorComponent } from './rich-text-editor.component';
               <li
                 class="p-4 space-y-3"
                 [class.bg-amber-50/60]="editingId() === post.id"
+                [class.bg-sky-50/70]="addingTo()?.id === post.id"
               >
                 <div class="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
                   <div>
@@ -306,15 +224,15 @@ import { RichTextEditorComponent } from './rich-text-editor.component';
                           >Editing</span
                         >
                       }
+                      @if (addingTo()?.id === post.id) {
+                        <span
+                          class="rounded bg-sky-200 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-sky-950"
+                          >Adding</span
+                        >
+                      }
                     </div>
                     <div class="text-xs text-gray-500 mt-1">
                       {{ statusLabel(post.status) }}
-                      @if (masterCount(post); as count) {
-                        · Parent · {{ count }} {{ count === 1 ? 'post' : 'posts' }}
-                      }
-                      @if (parentMasterLabelFor(post.id); as parents) {
-                        · In {{ parents }}
-                      }
                       @if (post.category) {
                         · {{ post.category }}
                       }
@@ -332,9 +250,17 @@ import { RichTextEditorComponent } from './rich-text-editor.component';
                       type="button"
                       class="text-sm border rounded px-3 py-1 hover:bg-gray-50"
                       [disabled]="loadingEdit()"
-                      (click)="startEdit(post)"
+                      (click)="openEditChoice(post)"
                     >
                       Edit
+                    </button>
+                    <button
+                      type="button"
+                      class="text-sm border rounded px-3 py-1 hover:bg-gray-50"
+                      [disabled]="loadingEdit()"
+                      (click)="startAddTo(post)"
+                    >
+                      Add to post
                     </button>
                     <button
                       type="button"
@@ -421,6 +347,73 @@ import { RichTextEditorComponent } from './rich-text-editor.component';
           [class]="toastClass()"
         >
           {{ toast() }}
+        </div>
+      </div>
+    }
+
+    @if (editChoice(); as chosen) {
+      <div
+        class="fixed inset-0 z-[70] flex items-center justify-center bg-black/40 p-4"
+        (click)="closeEditChoice()"
+        role="presentation"
+      >
+        <div
+          class="w-full max-w-md rounded-lg border border-gray-200 bg-white shadow-xl"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="edit-choice-title"
+          (click)="$event.stopPropagation()"
+        >
+          <div class="border-b border-gray-200 px-5 py-4">
+            <h3 id="edit-choice-title" class="text-base font-medium text-gray-900">
+              {{ chosen.title }}
+            </h3>
+            <p class="mt-1 text-sm text-gray-600">Edit this post, or add another post onto the end of it.</p>
+          </div>
+          <div class="space-y-4 px-5 py-4">
+            <button
+              type="button"
+              class="w-full rounded-md bg-black px-4 py-2 text-sm text-white hover:bg-gray-800"
+              (click)="chooseEdit()"
+            >
+              Edit this post
+            </button>
+            <div class="space-y-2 border-t border-gray-200 pt-4">
+              <label class="grid gap-1 text-sm text-gray-600">
+                <span>Append a post</span>
+                <select
+                  class="rounded border px-3 py-2 text-sm text-gray-900"
+                  [(ngModel)]="appendPostId"
+                  name="appendPostId"
+                >
+                  <option value="">Choose a post…</option>
+                  @for (candidate of appendChoices(); track candidate.id) {
+                    <option [value]="candidate.id">{{ candidate.title }}</option>
+                  }
+                </select>
+              </label>
+              <p class="text-xs text-gray-500">
+                Its text is added to the end. The other post stays in the list. Save to keep the change.
+              </p>
+              <button
+                type="button"
+                class="w-full rounded-md border border-gray-300 bg-white px-4 py-2 text-sm text-gray-800 hover:bg-gray-50 disabled:opacity-40"
+                [disabled]="!appendPostId"
+                (click)="chooseAppend()"
+              >
+                Append to this post
+              </button>
+            </div>
+          </div>
+          <div class="flex justify-end px-5 pb-4">
+            <button
+              type="button"
+              class="rounded-md border border-gray-300 bg-white px-4 py-2 text-sm text-gray-700 hover:bg-gray-50"
+              (click)="closeEditChoice()"
+            >
+              Cancel
+            </button>
+          </div>
         </div>
       </div>
     }
@@ -579,22 +572,8 @@ import { RichTextEditorComponent } from './rich-text-editor.component';
                       }
                       {{ rev.eventDate | date: 'MMMM d, y' }}
                       · {{ statusLabel(rev.status) }}
-                      @if (revisionChildTitles(rev); as members) {
-                        @if (members.length) {
-                          · Parent · {{ members.length }}
-                        }
-                      }
                     </p>
                   </header>
-                  @if (revisionChildTitles(rev); as members) {
-                    @if (members.length) {
-                      <ol class="list-decimal space-y-1 pl-5 text-sm text-gray-700">
-                        @for (title of members; track $index) {
-                          <li>{{ title }}</li>
-                        }
-                      </ol>
-                    }
-                  }
                   @if (revisionBodyHtml()) {
                     <div
                       class="prose prose-neutral max-w-none post-preview-body"
@@ -664,27 +643,7 @@ import { RichTextEditorComponent } from './rich-text-editor.component';
                 [class.image-layout-inline]="layout === 'inline'"
                 [innerHTML]="previewBody()"
               ></div>
-            }
-            @for (section of previewSections(); track $index) {
-              <section class="space-y-3 border-t border-gray-200 pt-8">
-                <h2 class="text-2xl font-semibold tracking-tight text-gray-900">{{ section.title }}</h2>
-                <p class="text-sm text-gray-500">
-                  {{ section.eventDate | date: 'MMMM d, y' }}
-                  @if (section.status && section.status !== 'published') {
-                    · {{ statusLabel(section.status) }}
-                  }
-                </p>
-                @if (section.html) {
-                  <div
-                    class="prose prose-neutral max-w-none post-preview-body"
-                    [class.image-layout-column]="layout === 'column'"
-                    [class.image-layout-inline]="layout === 'inline'"
-                    [innerHTML]="section.html"
-                  ></div>
-                }
-              </section>
-            }
-            @if (!previewBody() && !previewSections().length) {
+            } @else {
               <p class="text-sm text-gray-500">Nothing to preview yet — add a subject and some text.</p>
             }
           </article>
@@ -760,6 +719,7 @@ export class AdminComponent implements OnInit, OnDestroy {
   readonly loadingEdit = signal(false);
   readonly editingId = signal<string | null>(null);
   readonly editingTitle = signal('');
+  readonly addingTo = signal<BlogPost | null>(null);
   readonly scheduleLocal = signal('');
   readonly confirmModal = signal<{
     kind: 'publish' | 'schedule' | 'delete' | 'restore';
@@ -777,23 +737,12 @@ export class AdminComponent implements OnInit, OnDestroy {
   readonly previewEventDate = signal('');
   readonly previewCategory = signal<string | null>(null);
   readonly previewBody = signal<SafeHtml | string>('');
-  readonly previewSections = signal<
-    { title: string; eventDate: string; status: string; html: SafeHtml | '' }[]
-  >([]);
-  readonly isMaster = signal(false);
-  readonly childIds = signal<string[]>([]);
-  readonly childOrder = signal<ChildOrder>('created');
-  readonly addablePosts = computed(() => {
-    const taken = new Set(this.childIds());
-    const self = this.editingId();
+  readonly editChoice = signal<BlogPost | null>(null);
+  readonly appendChoices = computed(() => {
+    const current = this.editChoice();
     return this.posts()
-      .filter((post) => post.id !== self && !taken.has(post.id) && !countMasterPosts(post))
+      .filter((post) => post.id !== current?.id)
       .sort((a, b) => (a.createdAt || a.eventDate).localeCompare(b.createdAt || b.eventDate));
-  });
-  readonly parentMasters = computed(() => {
-    const id = this.editingId();
-    if (!id) return [];
-    return this.posts().filter((post) => (post.childIds || []).includes(id));
   });
   readonly categoryChoices = computed(() =>
     categoryLabelList([
@@ -817,7 +766,7 @@ export class AdminComponent implements OnInit, OnDestroy {
   eventDate = new Date().toISOString().slice(0, 10);
   category = '';
   bodyHtml = '';
-  childToAdd = '';
+  appendPostId = '';
 
   ngOnInit(): void {
     this.reload();
@@ -847,7 +796,6 @@ export class AdminComponent implements OnInit, OnDestroy {
     this.previewEventDate.set(this.eventDate);
     this.previewCategory.set(normalizeCategory(this.category));
     this.previewBody.set(this.visibleHtml(html));
-    this.previewSections.set(this.isMaster() ? this.previewSectionList() : []);
     this.previewOpen.set(true);
   }
 
@@ -855,24 +803,68 @@ export class AdminComponent implements OnInit, OnDestroy {
     this.previewOpen.set(false);
   }
 
-  startEdit(post: BlogPost): void {
+  openEditChoice(post: BlogPost): void {
+    this.appendPostId = '';
+    this.editChoice.set(post);
+  }
+
+  closeEditChoice(): void {
+    this.editChoice.set(null);
+  }
+
+  chooseEdit(): void {
+    const post = this.editChoice();
+    if (!post) return;
+    this.editChoice.set(null);
+    this.startEdit(post);
+  }
+
+  chooseAppend(): void {
+    const post = this.editChoice();
+    const other = this.posts().find((item) => item.id === this.appendPostId);
+    if (!post || !other) {
+      this.flash('Choose a post to append', true);
+      return;
+    }
+    this.editChoice.set(null);
+    this.startEdit(post, other);
+  }
+
+  startAddTo(post: BlogPost): void {
+    this.editingId.set(null);
+    this.editingTitle.set('');
+    this.addingTo.set(post);
+    this.title = '';
+    this.eventDate = new Date().toISOString().slice(0, 10);
+    this.category = post.category || '';
+    this.bodyHtml = '';
+    queueMicrotask(() => {
+      this.editor()?.setHtml('');
+      document.getElementById('post-editor')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+  }
+
+  startEdit(post: BlogPost, append?: BlogPost): void {
+    this.addingTo.set(null);
     this.loadingEdit.set(true);
     this.api.adminGet(post.id).subscribe({
       next: (res) => {
         const p = res.post;
-        const html = this.htmlFromBody(p.body);
+        const html = append ? this.joinHtml(this.htmlFromBody(p.body), this.sectionHtml(append)) : this.htmlFromBody(p.body);
         this.editingId.set(p.id);
         this.editingTitle.set(p.title);
         this.title = p.title;
         this.eventDate = p.eventDate;
         this.category = p.category || '';
         this.bodyHtml = html;
-        this.syncMasterEditor(p);
         this.loadingEdit.set(false);
         queueMicrotask(() => {
           this.editor()?.setHtml(html);
           document.getElementById('post-editor')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
         });
+        if (append) {
+          this.flash(`Added “${append.title}” to the end. Save to keep it.`);
+        }
       },
       error: (err) => {
         this.loadingEdit.set(false);
@@ -884,11 +876,11 @@ export class AdminComponent implements OnInit, OnDestroy {
   cancelEdit(): void {
     this.editingId.set(null);
     this.editingTitle.set('');
+    this.addingTo.set(null);
     this.title = '';
     this.eventDate = new Date().toISOString().slice(0, 10);
     this.category = '';
     this.bodyHtml = '';
-    this.clearMasterEditor();
     this.editor()?.setHtml('');
   }
 
@@ -903,11 +895,8 @@ export class AdminComponent implements OnInit, OnDestroy {
       return;
     }
     const html = this.bodyHtml.trim();
-    const hasBody = this.hasBody(html);
-    const master = this.isMaster();
-    const members = master ? this.childIds() : [];
-    if (!hasBody && !members.length) {
-      this.flash(master ? 'Add at least one post, or write an intro' : 'Write a paragraph before saving', true);
+    if (!this.hasBody(html)) {
+      this.flash('Write a paragraph before saving', true);
       return;
     }
 
@@ -915,16 +904,64 @@ export class AdminComponent implements OnInit, OnDestroy {
       title: this.title.trim(),
       eventDate: this.eventDate,
       category: normalizeCategory(this.category),
-      excerpt: hasBody
-        ? this.excerptFromHtml(html)
-        : `${members.length} ${members.length === 1 ? 'post' : 'posts'}`,
-      body: { format: 'html', html: hasBody ? html : '' },
-      childIds: members,
-      childOrder: master ? this.childOrder() : ('created' as const)
+      excerpt: this.excerptFromHtml(html),
+      body: { format: 'html', html }
     };
 
     const id = this.editingId();
+    const parent = this.addingTo();
     this.saving.set(true);
+
+    if (parent) {
+      this.api.createDraft(payload).subscribe({
+        next: (created) => {
+          this.api.adminGet(parent.id).subscribe({
+            next: (res) => {
+              const html = this.joinHtml(
+                this.htmlFromBody(res.post.body),
+                this.sectionHtml(created.post)
+              );
+              this.api
+                .updatePost(parent.id, {
+                  excerpt: this.excerptFromHtml(html) || res.post.excerpt,
+                  body: { format: 'html', html }
+                })
+                .subscribe({
+                  next: () => {
+                    this.saving.set(false);
+                    this.flash(`Added “${created.post.title}” to “${parent.title}”.`);
+                    this.cancelEdit();
+                    this.reload();
+                  },
+                  error: (err) => {
+                    this.saving.set(false);
+                    this.flash(
+                      `“${created.post.title}” was saved, but adding it to “${parent.title}” failed: ${err?.error?.error || err.message}`,
+                      true
+                    );
+                    this.cancelEdit();
+                    this.reload();
+                  }
+                });
+            },
+            error: (err) => {
+              this.saving.set(false);
+              this.flash(
+                `“${created.post.title}” was saved, but “${parent.title}” could not be loaded: ${err?.error?.error || err.message}`,
+                true
+              );
+              this.cancelEdit();
+              this.reload();
+            }
+          });
+        },
+        error: (err) => {
+          this.saving.set(false);
+          this.flash(`Save failed: ${err?.error?.error || err.message}`, true);
+        }
+      });
+      return;
+    }
 
     if (id) {
       this.api.updatePost(id, payload).subscribe({
@@ -947,7 +984,6 @@ export class AdminComponent implements OnInit, OnDestroy {
         this.saving.set(false);
         this.title = '';
         this.bodyHtml = '';
-        this.clearMasterEditor();
         this.editor()?.setHtml('');
         this.flash('New draft saved');
         this.reload();
@@ -1196,88 +1232,6 @@ export class AdminComponent implements OnInit, OnDestroy {
     });
   }
 
-  masterCount(post: BlogPost): number {
-    return countMasterPosts(post);
-  }
-
-  masterLocked(): boolean {
-    return !this.isMaster() && this.parentMasters().length > 0;
-  }
-
-  parentMasterLabel(): string {
-    return this.parentMasters()
-      .map((post) => post.title)
-      .join(', ');
-  }
-
-  parentMasterLabelFor(id: string): string {
-    return this.posts()
-      .filter((post) => (post.childIds || []).includes(id))
-      .map((post) => post.title)
-      .join(', ');
-  }
-
-  setMaster(on: boolean): void {
-    if (on && this.masterLocked()) return;
-    this.isMaster.set(on);
-  }
-
-  childTitle(id: string): string {
-    return this.posts().find((post) => post.id === id)?.title || 'Missing post';
-  }
-
-  childCreated(id: string): string | null {
-    const post = this.posts().find((item) => item.id === id);
-    return post?.createdAt || post?.eventDate || null;
-  }
-
-  childStatusLabel(id: string): string {
-    const post = this.posts().find((item) => item.id === id);
-    if (!post) return 'Missing';
-    return this.statusLabel(post.status);
-  }
-
-  addSelectedChild(): void {
-    const id = this.childToAdd;
-    if (!id || this.childIds().includes(id)) return;
-    const next = [...this.childIds(), id];
-    this.childIds.set(
-      this.childOrder() === 'manual' ? next : displayChildIds(next, this.posts(), 'created')
-    );
-    this.childToAdd = '';
-  }
-
-  moveChild(index: number, delta: number): void {
-    const ids = [...this.childIds()];
-    const target = index + delta;
-    if (target < 0 || target >= ids.length) return;
-    const [moved] = ids.splice(index, 1);
-    ids.splice(target, 0, moved);
-    this.childIds.set(ids);
-    this.childOrder.set('manual');
-  }
-
-  removeChild(index: number): void {
-    this.childIds.set(this.childIds().filter((_, i) => i !== index));
-    if (!this.childIds().length) this.childOrder.set('created');
-  }
-
-  orderChildrenByCreated(): void {
-    this.childOrder.set('created');
-    this.childIds.set(displayChildIds(this.childIds(), this.posts(), 'created'));
-  }
-
-  revisionChildTitles(rev: { childIds?: string[]; childOrder?: ChildOrder }): string[] {
-    const ids = rev.childIds || [];
-    if (!ids.length) return [];
-    const ordered = orderChildPosts(ids, this.posts(), rev.childOrder);
-    const titles = ordered.map((post) => post.title);
-    if (titles.length < ids.length) {
-      titles.push(...Array.from({ length: ids.length - titles.length }, () => 'Removed post'));
-    }
-    return titles;
-  }
-
   statusLabel(status?: string): string {
     if (!status) return '';
     return status.charAt(0).toUpperCase() + status.slice(1);
@@ -1301,30 +1255,21 @@ export class AdminComponent implements OnInit, OnDestroy {
     return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
   }
 
-  private syncMasterEditor(post: BlogPost): void {
-    const order: ChildOrder = post.childOrder === 'manual' ? 'manual' : 'created';
-    const ids = displayChildIds(post.childIds, this.posts(), order);
-    this.isMaster.set(ids.length > 0);
-    this.childOrder.set(ids.length ? order : 'created');
-    this.childIds.set(ids);
-    this.childToAdd = '';
+  private joinHtml(current: string, addition: string): string {
+    if (!this.hasBody(current)) return addition;
+    return `${current.trim()}${addition}`;
   }
 
-  private clearMasterEditor(): void {
-    this.isMaster.set(false);
-    this.childIds.set([]);
-    this.childOrder.set('created');
-    this.childToAdd = '';
-  }
-
-  private previewSectionList(): { title: string; eventDate: string; status: string; html: SafeHtml | '' }[] {
-    const ordered = orderChildPosts(this.childIds(), this.posts(), this.childOrder());
-    return ordered.map((post) => ({
-      title: post.title,
-      eventDate: post.eventDate,
-      status: post.status || 'draft',
-      html: this.visibleHtml(this.htmlFromBody(post.body))
-    }));
+  private sectionHtml(post: BlogPost): string {
+    const body = this.htmlFromBody(post.body).trim();
+    const when = post.eventDate
+      ? new Date(`${post.eventDate}T00:00:00`).toLocaleDateString(undefined, {
+          month: 'long',
+          day: 'numeric',
+          year: 'numeric'
+        })
+      : '';
+    return `<h2>${escapeHtml(post.title)}</h2>${when ? `<p>${escapeHtml(when)}</p>` : ''}${body}`;
   }
 
   private hasBody(html: string): boolean {
@@ -1354,4 +1299,12 @@ export class AdminComponent implements OnInit, OnDestroy {
     if (this.toastTimer) clearTimeout(this.toastTimer);
     this.toastTimer = setTimeout(() => this.toast.set(null), 3200);
   }
+}
+
+function escapeHtml(text: string): string {
+  return text
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
 }

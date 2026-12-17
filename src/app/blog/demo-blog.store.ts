@@ -1,7 +1,6 @@
 import { normalizeCategory } from './category';
-import type { BlogPost, BlogPostInput, BlogRevisionSummary, BlogSection } from './blog.types';
+import type { BlogPost, BlogPostInput, BlogRevisionSummary } from './blog.types';
 import { EXAMPLE_POSTS } from './example-posts';
-import { isMasterPost, normalizeChildIds, orderChildPosts } from './master-post';
 
 function clonePosts(): BlogPost[] {
   return structuredClone(EXAMPLE_POSTS);
@@ -31,20 +30,7 @@ export class DemoBlogStore {
   }
 
   getPublished(slug: string): BlogPost | undefined {
-    const post = this.posts.find((p) => p.slug === slug && p.status === 'published');
-    if (!post) return undefined;
-    if (!isMasterPost(post)) return post;
-    const published = this.posts.filter((p) => p.status === 'published');
-    const ordered = orderChildPosts(post.childIds, published, post.childOrder);
-    const sections: BlogSection[] = ordered.map((child) => ({
-      id: child.id,
-      slug: child.slug,
-      title: child.title,
-      eventDate: child.eventDate,
-      body: child.body,
-      createdAt: child.createdAt ?? null
-    }));
-    return { ...post, sections };
+    return this.posts.find((p) => p.slug === slug && p.status === 'published');
   }
 
   listAdmin(): BlogPost[] {
@@ -70,14 +56,8 @@ export class DemoBlogStore {
       createdAt: now,
       coverImage: input.coverImage ?? null,
       images: input.images || [],
-      category: normalizeCategory(input.category),
-      childIds: normalizeChildIds(input.childIds),
-      childOrder:
-        normalizeChildIds(input.childIds).length && input.childOrder === 'manual'
-          ? 'manual'
-          : 'created'
+      category: normalizeCategory(input.category)
     };
-    this.assertMembership(null, post.childIds || []);
     this.posts.unshift(post);
     this.pushRevision(post, 'create');
     return post;
@@ -88,16 +68,6 @@ export class DemoBlogStore {
     const next: Partial<BlogPostInput> = { ...input };
     if ('category' in input) {
       next.category = normalizeCategory(input.category);
-    }
-    if ('childIds' in input) {
-      next.childIds = normalizeChildIds(input.childIds);
-      this.assertMembership(post.id, next.childIds);
-    }
-    if ('childOrder' in input) {
-      next.childOrder = input.childOrder === 'manual' ? 'manual' : 'created';
-    }
-    if (next.childIds && next.childIds.length === 0) {
-      next.childOrder = 'created';
     }
     Object.assign(post, {
       ...next,
@@ -145,40 +115,12 @@ export class DemoBlogStore {
   }
 
   deletePost(id: string): void {
-    this.posts = this.posts
-      .filter((p) => p.id !== id)
-      .map((p) => ({
-        ...p,
-        childIds: (p.childIds || []).filter((childId) => childId !== id)
-      }));
+    this.posts = this.posts.filter((p) => p.id !== id);
     this.revisions.delete(id);
   }
 
   listRevisions(id: string): BlogRevisionSummary[] {
     return this.revisions.get(id) || [];
-  }
-
-  private assertMembership(postId: string | null, childIds: string[]): void {
-    if (!childIds.length) return;
-    if (postId && childIds.includes(postId)) {
-      throw new Error('A parent post cannot include itself');
-    }
-    for (const id of childIds) {
-      const child = this.getAdmin(id);
-      if (!child) throw new Error('One of the included posts no longer exists');
-      if (isMasterPost(child)) {
-        throw new Error(`"${child.title}" is a parent post and cannot be nested`);
-      }
-    }
-    if (!postId) return;
-    const holder = this.posts.find(
-      (post) => post.id !== postId && (post.childIds || []).includes(postId)
-    );
-    if (holder) {
-      throw new Error(
-        `This post is already inside "${holder.title}". Remove it there before making it a parent post`
-      );
-    }
   }
 
   private require(id: string): BlogPost {

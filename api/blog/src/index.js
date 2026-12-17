@@ -543,7 +543,6 @@ export async function handler(event) {
         return response(404, { error: 'Post not found' });
       }
       const post = publicPostView(item);
-      post.sections = await loadSections(item);
       return response(200, { post });
     }
 
