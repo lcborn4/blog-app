@@ -28,7 +28,7 @@ type ContentPart =
   imports: [RouterLink, DatePipe, NgTemplateOutlet],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <article class="max-w-3xl mx-auto px-4 py-10 space-y-6">
+    <article class="max-w-6xl mx-auto px-4 py-10 space-y-6">
       <div class="flex flex-wrap gap-x-4 gap-y-1 text-sm text-gray-600">
         @if (siteHomeUrl) {
           <a [href]="siteHomeUrl" class="hover:text-black">← {{ siteHomeLabel }}</a>

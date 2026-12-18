@@ -45,7 +45,7 @@ type ReadingPiece =
   imports: [FormsModule, RouterLink, DatePipe, NgTemplateOutlet, RichTextEditorComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <div class="max-w-4xl mx-auto px-4 py-10 space-y-10">
+    <div class="max-w-6xl mx-auto px-4 py-10 space-y-10">
       <div class="flex items-start justify-between gap-4">
         <div>
           <h1 class="text-3xl font-semibold tracking-tight">Blog Admin</h1>
@@ -89,7 +89,7 @@ type ReadingPiece =
             class="flex flex-col gap-2 rounded-md border border-sky-300 bg-sky-50 px-4 py-3 sm:flex-row sm:items-center sm:justify-between"
           >
             <div>
-              <p class="text-sm font-semibold text-sky-950">Adding to “{{ parent.title }}”</p>
+              <p class="text-sm font-semibold text-sky-950">Add child post to “{{ parent.title }}”</p>
               <p class="text-xs text-sky-900/80 mt-0.5">
                 Write a new post. Saving puts it under that post, and the parent keeps this post’s text.
               </p>
@@ -134,7 +134,7 @@ type ReadingPiece =
         <div class="flex items-center justify-between gap-3">
           <h2 class="text-xl font-medium">
             @if (addingTo(); as parent) {
-              Add to “{{ parent.title }}”
+              Add child post
             } @else if (editingId()) {
               Edit post
             } @else {
@@ -216,7 +216,7 @@ type ReadingPiece =
               } @else if (editingId()) {
                 Save changes
               } @else if (addingTo()) {
-                Add to post
+                Add child post
               } @else {
                 Save new draft
               }
@@ -580,11 +580,13 @@ type ReadingPiece =
                 [queryParams]="parentsOf(post).length ? { untitled: 1 } : {}"
                 >Edit</a
               >
-              <a
-                class="rounded-md border border-gray-300 px-3 py-2 text-center text-sm text-gray-800 hover:bg-gray-50"
-                [routerLink]="['/admin', post.id, 'add']"
-                >Add to post</a
-              >
+              @if (canAddChild(post)) {
+                <a
+                  class="rounded-md border border-gray-300 px-3 py-2 text-center text-sm text-gray-800 hover:bg-gray-50"
+                  [routerLink]="['/admin', post.id, 'add']"
+                  >Add child post</a
+                >
+              }
             </aside>
           </div>
         }
@@ -930,6 +932,7 @@ export class AdminComponent implements OnInit, OnDestroy {
     this.api.adminList().subscribe({
       next: (res) => {
         this.posts.set(res.posts);
+        this.leaveAddIfChild();
         const current = this.viewing();
         if (current) {
           const fresh = res.posts.find((post) => post.id === current.id);
@@ -968,6 +971,8 @@ export class AdminComponent implements OnInit, OnDestroy {
       next: (res) => {
         const post = res.post;
         this.addingTo.set(post);
+        this.leaveAddIfChild();
+        if (this.editorMode() !== 'add') return;
         this.title = '';
         this.eventDate = new Date().toISOString().slice(0, 10);
         this.category = '';
@@ -1046,6 +1051,15 @@ export class AdminComponent implements OnInit, OnDestroy {
     const id = this.editingId();
     const parent = this.addingTo();
     this.saving.set(true);
+
+    if (parent && this.isChildPost(parent)) {
+      this.saving.set(false);
+      this.addingTo.set(null);
+      this.editorMode.set('view');
+      this.loadView(parent.id);
+      void this.router.navigate(['/admin', parent.id]);
+      return;
+    }
 
     if (parent) {
       this.api.createDraft(payload).subscribe({
@@ -1146,6 +1160,27 @@ export class AdminComponent implements OnInit, OnDestroy {
   parentsOf(post: BlogPost | null): BlogPost[] {
     if (!post) return [];
     return this.posts().filter((item) => (item.childIds || []).includes(post.id));
+  }
+
+  /** One child level only. A post that is already inside another cannot take children. */
+  canAddChild(post: BlogPost): boolean {
+    return this.posts().some((item) => item.id === post.id) && !this.parentsOf(post).length;
+  }
+
+  private isChildPost(post: BlogPost): boolean {
+    return this.posts().some((item) => item.id === post.id) && this.parentsOf(post).length > 0;
+  }
+
+  private leaveAddIfChild(): void {
+    if (this.editorMode() !== 'add') return;
+    const id = this.addingTo()?.id || this.route.snapshot.paramMap.get('id');
+    if (!id || !this.isChildPost({ id } as BlogPost)) return;
+    this.addingTo.set(null);
+    this.editorMode.set('view');
+    this.loadView(id);
+    if (this.route.snapshot.url.some((segment) => segment.path === 'add')) {
+      void this.router.navigate(['/admin', id]);
+    }
   }
 
   setContentSort(value: string): void {
