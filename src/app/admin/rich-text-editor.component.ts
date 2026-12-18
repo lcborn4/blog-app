@@ -222,6 +222,21 @@ import { ResizableImage } from './resizable-image.extension';
       :host {
         display: block;
       }
+      :host .prose {
+        position: relative;
+      }
+      :host ::ng-deep .rte-side-caret {
+        position: absolute;
+        width: 2px;
+        height: 1.15em;
+        background: #24292f;
+        pointer-events: none;
+        z-index: 7;
+        animation: rte-caret-blink 1.05s steps(1) infinite;
+      }
+      @keyframes rte-caret-blink {
+        50% { opacity: 0; }
+      }
       .rte-btn {
         position: relative;
         display: inline-flex;
@@ -257,9 +272,17 @@ import { ResizableImage } from './resizable-image.extension';
         flex: 0 0 auto !important;
         width: max-content;
         max-width: 100%;
-        min-width: 1.5rem;
-        min-height: 1.6rem;
-        margin: 0.15rem 0.35rem !important;
+        min-width: 1ch;
+        line-height: 1.45;
+        margin: 0.15rem 0.25rem !important;
+      }
+      :host ::ng-deep .blog-image-row > p br.ProseMirror-trailingBreak {
+        display: inline-block;
+        min-height: 1.2em;
+      }
+      :host ::ng-deep .ProseMirror.is-text-gap,
+      :host ::ng-deep .ProseMirror.is-text-gap .rte-image-frame {
+        cursor: text;
       }
       :host ::ng-deep .blog-image-row > p[data-side='before'] {
         order: -1;

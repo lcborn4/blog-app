@@ -616,8 +616,7 @@ function placeTextCaret(view: EditorView, spot: TextSpot): void {
   }
 
   if ($image.parent.type.name === 'imageRow') {
-    const rowPos = $image.before($image.depth);
-    const existing = textBeside($image.parent, rowPos, spot.side);
+    const existing = textBeside(view.state.doc, imagePos, spot.side);
     if (existing != null) {
       focusCaret(view, existing + 1);
       return;
@@ -649,14 +648,105 @@ function sideText(view: EditorView, side: 'before' | 'after'): ProseMirrorNode |
   return type.createAndFill({ side: 'before' });
 }
 
-function textBeside(parent: ProseMirrorNode, parentPos: number, side: 'before' | 'after'): number | null {
-  let found: number | null = null;
-  parent.forEach((child, offset) => {
-    const pos = parentPos + 1 + offset;
-    if (side === 'before' && child.type.name === 'imageSide' && child.attrs['side'] === 'before') found = pos;
-    if (side === 'after' && child.type.name === 'paragraph') found = pos;
-  });
-  return found;
+/** Text sitting on this photo's left or right, not text elsewhere in the row. */
+function textBeside(doc: ProseMirrorNode, imagePos: number, side: 'before' | 'after'): number | null {
+  const image = doc.nodeAt(imagePos);
+  if (!image || image.type.name !== 'image') return null;
+  const at = imagePos + image.nodeSize;
+  const next = doc.nodeAt(at);
+  if (side === 'before') {
+    if (next?.type.name === 'imageSide' && next.attrs['side'] === 'before') return at;
+    return null;
+  }
+  let afterPos = at;
+  if (next?.type.name === 'imageSide' && next.attrs['side'] === 'before') afterPos += next.nodeSize;
+  const after = doc.nodeAt(afterPos);
+  if (after?.type.name === 'paragraph') return afterPos;
+  if (after?.type.name === 'imageSide' && after.attrs['side'] === 'after') return afterPos;
+  return null;
+}
+
+function sideCaret(view: EditorView): HTMLElement | null {
+  const host = view.dom.parentElement;
+  if (!host) return null;
+  const existing = host.querySelector(':scope > .rte-side-caret');
+  if (existing instanceof HTMLElement) return existing;
+  const marker = document.createElement('div');
+  marker.className = 'rte-side-caret';
+  marker.setAttribute('aria-hidden', 'true');
+  marker.hidden = true;
+  host.appendChild(marker);
+  return marker;
+}
+
+function hideSideCaret(view: EditorView): void {
+  view.dom.classList.remove('is-text-gap');
+  const marker = view.dom.parentElement?.querySelector(':scope > .rte-side-caret');
+  if (marker instanceof HTMLElement) marker.hidden = true;
+}
+
+/** Keep a visible caret in an empty line. The native one has no height there. */
+function pinCaretMarker(view: EditorView): void {
+  const marker = sideCaret(view);
+  const host = view.dom.parentElement;
+  const selection = view.state.selection;
+  if (!marker || !host || !(selection instanceof TextSelection) || !selection.empty) {
+    hideSideCaret(view);
+    return;
+  }
+  const block = selection.$from.parent;
+  if (!block.isTextblock || block.textContent.length > 0) {
+    hideSideCaret(view);
+    return;
+  }
+  const dom = view.nodeDOM(selection.$from.before());
+  if (!(dom instanceof HTMLElement)) {
+    hideSideCaret(view);
+    return;
+  }
+  const rect = dom.getBoundingClientRect();
+  const hostRect = host.getBoundingClientRect();
+  marker.hidden = false;
+  marker.style.left = `${rect.left - hostRect.left + 1}px`;
+  marker.style.top = `${rect.top - hostRect.top}px`;
+}
+
+function showSideCaret(view: EditorView, event: MouseEvent): void {
+  if (view.dom.classList.contains('is-image-dragging')) {
+    hideSideCaret(view);
+    return;
+  }
+  const spot = textSpot(view, event);
+  const marker = sideCaret(view);
+  if (!marker || !spot || spot.kind !== 'beside') {
+    pinCaretMarker(view);
+    return;
+  }
+  const images = imageRects(view);
+  const image = images.find((item) => item.pos === spot.pos);
+  const host = view.dom.parentElement;
+  if (!image || !host) {
+    hideSideCaret(view);
+    return;
+  }
+  const band = images
+    .filter((item) => item.rect.bottom > image.rect.top + 8 && item.rect.top < image.rect.bottom - 8)
+    .sort((a, b) => a.rect.left - b.rect.left);
+  const index = band.findIndex((item) => item.pos === image.pos);
+  let x = spot.side === 'before' ? image.rect.left - 1 : image.rect.right + 1;
+  if (spot.side === 'before' && index > 0) {
+    const prev = band[index - 1];
+    if (prev.rect.right <= image.rect.left + 2) x = (prev.rect.right + image.rect.left) / 2;
+  }
+  if (spot.side === 'after' && index >= 0 && index < band.length - 1) {
+    const next = band[index + 1];
+    if (next.rect.left >= image.rect.right - 2) x = (image.rect.right + next.rect.left) / 2;
+  }
+  const hostRect = host.getBoundingClientRect();
+  marker.hidden = false;
+  marker.style.left = `${x - hostRect.left - 1}px`;
+  marker.style.top = `${image.rect.top - hostRect.top + 6}px`;
+  view.dom.classList.add('is-text-gap');
 }
 
 function openTextAtClick(view: EditorView, event: MouseEvent): boolean {
@@ -664,6 +754,7 @@ function openTextAtClick(view: EditorView, event: MouseEvent): boolean {
   if (!spot) return false;
   event.preventDefault();
   placeTextCaret(view, spot);
+  requestAnimationFrame(() => pinCaretMarker(view));
   return true;
 }
 
@@ -835,6 +926,20 @@ export const ResizableImage = Image.extend({
             },
             click(view, event) {
               return openTextAtClick(view, event);
+            },
+            mousemove(view, event) {
+              showSideCaret(view, event);
+              return false;
+            },
+            mouseleave(view) {
+              pinCaretMarker(view);
+              return false;
+            },
+            keydown(view, event) {
+              if (event.key.length === 1 || event.key === 'Backspace' || event.key === 'Delete') {
+                hideSideCaret(view);
+              }
+              return false;
             },
             dragstart(view, event) {
               const target = event.target;
