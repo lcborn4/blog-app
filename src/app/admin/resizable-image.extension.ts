@@ -502,7 +502,7 @@ function createImageToolbar(
   captionBtn.type = 'button';
   captionBtn.className = 'rte-image-toolbar-btn';
   captionBtn.textContent = 'Caption';
-  captionBtn.title = 'Edit caption';
+  captionBtn.title = 'Add a caption under this photo';
   captionBtn.addEventListener('mousedown', (event) => {
     event.preventDefault();
     event.stopPropagation();
@@ -666,95 +666,22 @@ function textBeside(doc: ProseMirrorNode, imagePos: number, side: 'before' | 'af
   return null;
 }
 
-function sideCaret(view: EditorView): HTMLElement | null {
-  const host = view.dom.parentElement;
-  if (!host) return null;
-  const existing = host.querySelector(':scope > .rte-side-caret');
-  if (existing instanceof HTMLElement) return existing;
-  const marker = document.createElement('div');
-  marker.className = 'rte-side-caret';
-  marker.setAttribute('aria-hidden', 'true');
-  marker.hidden = true;
-  host.appendChild(marker);
-  return marker;
-}
-
-function hideSideCaret(view: EditorView): void {
-  view.dom.classList.remove('is-text-gap');
-  const marker = view.dom.parentElement?.querySelector(':scope > .rte-side-caret');
-  if (marker instanceof HTMLElement) marker.hidden = true;
-}
-
-/** Keep a visible caret in an empty line. The native one has no height there. */
-function pinCaretMarker(view: EditorView): void {
-  const marker = sideCaret(view);
-  const host = view.dom.parentElement;
-  const selection = view.state.selection;
-  if (!marker || !host || !(selection instanceof TextSelection) || !selection.empty) {
-    hideSideCaret(view);
-    return;
-  }
-  const block = selection.$from.parent;
-  if (!block.isTextblock || block.textContent.length > 0) {
-    hideSideCaret(view);
-    return;
-  }
-  const dom = view.nodeDOM(selection.$from.before());
-  if (!(dom instanceof HTMLElement)) {
-    hideSideCaret(view);
-    return;
-  }
-  const rect = dom.getBoundingClientRect();
-  const hostRect = host.getBoundingClientRect();
-  marker.hidden = false;
-  marker.style.left = `${rect.left - hostRect.left + 1}px`;
-  marker.style.top = `${rect.top - hostRect.top}px`;
-}
-
-function showSideCaret(view: EditorView, event: MouseEvent): void {
+function markTextGap(view: EditorView, event: MouseEvent): void {
   if (view.dom.classList.contains('is-image-dragging')) {
-    hideSideCaret(view);
+    view.dom.classList.remove('is-text-gap');
     return;
   }
   const spot = textSpot(view, event);
-  const marker = sideCaret(view);
-  if (!marker || !spot || spot.kind !== 'beside') {
-    pinCaretMarker(view);
-    return;
-  }
-  const images = imageRects(view);
-  const image = images.find((item) => item.pos === spot.pos);
-  const host = view.dom.parentElement;
-  if (!image || !host) {
-    hideSideCaret(view);
-    return;
-  }
-  const band = images
-    .filter((item) => item.rect.bottom > image.rect.top + 8 && item.rect.top < image.rect.bottom - 8)
-    .sort((a, b) => a.rect.left - b.rect.left);
-  const index = band.findIndex((item) => item.pos === image.pos);
-  let x = spot.side === 'before' ? image.rect.left - 1 : image.rect.right + 1;
-  if (spot.side === 'before' && index > 0) {
-    const prev = band[index - 1];
-    if (prev.rect.right <= image.rect.left + 2) x = (prev.rect.right + image.rect.left) / 2;
-  }
-  if (spot.side === 'after' && index >= 0 && index < band.length - 1) {
-    const next = band[index + 1];
-    if (next.rect.left >= image.rect.right - 2) x = (image.rect.right + next.rect.left) / 2;
-  }
-  const hostRect = host.getBoundingClientRect();
-  marker.hidden = false;
-  marker.style.left = `${x - hostRect.left - 1}px`;
-  marker.style.top = `${image.rect.top - hostRect.top + 6}px`;
-  view.dom.classList.add('is-text-gap');
+  view.dom.classList.toggle('is-text-gap', spot?.kind === 'beside');
 }
+
+let openedText = false;
 
 function openTextAtClick(view: EditorView, event: MouseEvent): boolean {
   const spot = textSpot(view, event);
   if (!spot) return false;
   event.preventDefault();
   placeTextCaret(view, spot);
-  requestAnimationFrame(() => pinCaretMarker(view));
   return true;
 }
 
@@ -922,23 +849,26 @@ export const ResizableImage = Image.extend({
           },
           handleDOMEvents: {
             mousedown(view, event) {
-              return openTextAtClick(view, event);
+              openedText = openTextAtClick(view, event);
+              return openedText;
             },
-            click(view, event) {
-              return openTextAtClick(view, event);
+            mouseup(_view, event) {
+              if (!openedText) return false;
+              event.preventDefault();
+              return true;
+            },
+            click(_view, event) {
+              if (!openedText) return false;
+              openedText = false;
+              event.preventDefault();
+              return true;
             },
             mousemove(view, event) {
-              showSideCaret(view, event);
+              markTextGap(view, event);
               return false;
             },
             mouseleave(view) {
-              pinCaretMarker(view);
-              return false;
-            },
-            keydown(view, event) {
-              if (event.key.length === 1 || event.key === 'Backspace' || event.key === 'Delete') {
-                hideSideCaret(view);
-              }
+              view.dom.classList.remove('is-text-gap');
               return false;
             },
             dragstart(view, event) {
@@ -1021,11 +951,13 @@ export const ResizableImage = Image.extend({
         const pos = currentPos(getPos);
         if (pos === null) return;
         const caption = captionInput.value.trim();
-        const fallbackAlt = String(currentNode.attrs['alt'] || '');
+        const previous = String(currentNode.attrs['caption'] || '').trim();
+        const existingAlt = String(currentNode.attrs['alt'] || '');
+        const keepAlt = existingAlt && existingAlt !== previous ? existingAlt : '';
         const next = {
           caption: caption || null,
-          alt: caption || fallbackAlt || null,
-          title: caption || fallbackAlt || null
+          alt: caption || keepAlt || null,
+          title: caption || keepAlt || null
         };
         // Avoid setNodeSelection here — it steals focus from the caption field.
         editor.commands.command(({ tr, dispatch }) => {
@@ -1073,10 +1005,15 @@ export const ResizableImage = Image.extend({
         event.stopPropagation();
       });
       captionInput.addEventListener('blur', () => {
-        // Defer so toolbar Caption clicks can refocus without a save race.
+        // Snapshot first. Deselecting the photo rewrites the input from the
+        // stored caption before this timeout runs, which put the old text back.
+        const pending = captionInput.value;
         window.setTimeout(() => {
           if (document.activeElement === captionInput) return;
+          captionInput.value = pending;
           saveCaption();
+          syncCaptionPresence();
+          if (!pending.trim()) dom.classList.remove('is-caption-editing');
         }, 0);
       });
 
@@ -1086,6 +1023,7 @@ export const ResizableImage = Image.extend({
         editor,
         getPos,
         () => {
+          dom.classList.add('is-caption-editing');
           setMenuLocked(true);
           queueMicrotask(() => {
             captionInput.focus();

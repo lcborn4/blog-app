@@ -127,3 +127,212 @@
   background: #eaeef2;
   outline: none;
 }
+
+/* Editor image chrome lives here so the component style stays under the prod budget. */
+app-rich-text-editor .blog-image-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  margin: 0.25rem -0.125rem;
+}
+app-rich-text-editor .blog-image-row .rte-image-node {
+  margin: 0 !important;
+  min-width: 0;
+  padding: 0 0.125rem;
+  box-sizing: border-box;
+}
+app-rich-text-editor .blog-image-row > p {
+  flex: 0 0 auto !important;
+  width: max-content;
+  max-width: 100%;
+  min-width: 1ch;
+  line-height: 1.45;
+  margin: 0.15rem 0.25rem !important;
+}
+app-rich-text-editor .blog-image-row > p br.ProseMirror-trailingBreak {
+  display: inline-block;
+  min-height: 1.2em;
+}
+app-rich-text-editor .ProseMirror.is-text-gap,
+app-rich-text-editor .ProseMirror.is-text-gap .rte-image-frame {
+  cursor: text;
+}
+app-rich-text-editor .blog-image-row > p[data-side='before'] {
+  order: -1;
+}
+app-rich-text-editor.image-layout-column .rte-image-node {
+  position: relative;
+  display: block;
+  max-width: 100%;
+  margin: 0.25rem 0 !important;
+  box-sizing: border-box;
+  text-align: center;
+}
+app-rich-text-editor.image-layout-column .blog-image-row .rte-image-node {
+  margin: 0 !important;
+}
+app-rich-text-editor.image-layout-inline .rte-image-node {
+  position: relative;
+  display: inline-block;
+  max-width: 100%;
+  margin: 0.5rem 1rem 0.5rem 0;
+  box-sizing: border-box;
+  vertical-align: top;
+  text-align: left;
+}
+app-rich-text-editor.image-layout-inline .rte-image-caption-input {
+  text-align: left;
+}
+app-rich-text-editor .rte-image-frame {
+  position: relative;
+  line-height: 0;
+  width: 100%;
+  cursor: grab;
+}
+app-rich-text-editor .rte-image-node.is-drop-before .rte-image-frame::after,
+app-rich-text-editor .rte-image-node.is-drop-after .rte-image-frame::after,
+app-rich-text-editor .rte-image-node.is-drop-above .rte-image-frame::after,
+app-rich-text-editor .rte-image-node.is-drop-below .rte-image-frame::after {
+  position: absolute;
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(9, 105, 218, 0.55);
+  color: #fff;
+  font: 700 0.8125rem/1 system-ui, sans-serif;
+  letter-spacing: 0.01em;
+  pointer-events: none;
+  border-radius: 0.375rem;
+}
+app-rich-text-editor .rte-image-node.is-drop-before .rte-image-frame::after {
+  content: 'Left';
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 32%;
+}
+app-rich-text-editor .rte-image-node.is-drop-after .rte-image-frame::after {
+  content: 'Right';
+  right: 0;
+  top: 0;
+  bottom: 0;
+  width: 32%;
+}
+app-rich-text-editor .rte-image-node.is-drop-above .rte-image-frame::after {
+  content: 'Above';
+  left: 28%;
+  right: 28%;
+  top: 0;
+  height: 42%;
+}
+app-rich-text-editor .rte-image-node.is-drop-below .rte-image-frame::after {
+  content: 'Below';
+  left: 28%;
+  right: 28%;
+  bottom: 0;
+  height: 42%;
+}
+app-rich-text-editor .rte-image-node.is-selected .rte-image-frame {
+  box-shadow: 0 0 0 2px #0969da;
+  border-radius: 0.375rem;
+}
+app-rich-text-editor .rte-image-caption-wrap {
+  display: none;
+  width: 100%;
+  margin-top: 0.2rem;
+  line-height: normal;
+}
+app-rich-text-editor .rte-image-node.is-caption-editing .rte-image-caption-wrap,
+app-rich-text-editor .rte-image-node.has-caption .rte-image-caption-wrap {
+  display: block;
+}
+app-rich-text-editor .rte-image-caption-input {
+  display: block;
+  width: 100%;
+  border: 0;
+  border-bottom: 1px dashed #d0d7de;
+  background: transparent;
+  text-align: center;
+  font-size: 0.875rem;
+  line-height: 1.4;
+  color: #57606a;
+  padding: 0.1rem 0.25rem;
+}
+app-rich-text-editor .rte-image-caption-input:focus {
+  outline: none;
+  border-bottom-color: #0969da;
+  color: #24292f;
+}
+app-rich-text-editor .rte-image-caption-input::placeholder {
+  color: #afb8c1;
+}
+app-rich-text-editor .rte-image-toolbar {
+  position: absolute;
+  left: 50%;
+  top: 8px;
+  transform: translateX(-50%);
+  display: none;
+  align-items: center;
+  gap: 0.2rem;
+  padding: 0.25rem 0.35rem;
+  border-radius: 0.5rem;
+  background: rgba(255, 255, 255, 0.96);
+  border: 1px solid #d0d7de;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.12);
+  z-index: 5;
+  line-height: 1;
+}
+app-rich-text-editor .rte-image-node.is-selected .rte-image-toolbar,
+app-rich-text-editor .rte-image-node:hover .rte-image-toolbar {
+  display: inline-flex;
+}
+app-rich-text-editor .ProseMirror.is-image-dragging .rte-image-toolbar,
+app-rich-text-editor .ProseMirror.is-image-dragging .rte-image-handle {
+  display: none !important;
+}
+app-rich-text-editor .rte-image-toolbar-label {
+  padding: 0 0.25rem;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  color: #656d76;
+}
+app-rich-text-editor .rte-image-toolbar-btn {
+  border: 0;
+  background: transparent;
+  border-radius: 0.375rem;
+  min-width: 1.5rem;
+  height: 1.5rem;
+  padding: 0 0.35rem;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  color: #24292f;
+  cursor: pointer;
+  white-space: nowrap;
+}
+app-rich-text-editor .rte-image-toolbar-btn:hover,
+app-rich-text-editor .rte-image-toolbar-btn.is-active {
+  background: #eaeef2;
+}
+app-rich-text-editor .rte-image-toolbar-divider {
+  width: 1px;
+  height: 1rem;
+  background: #d0d7de;
+  margin: 0 0.15rem;
+}
+app-rich-text-editor .rte-image-handle {
+  position: absolute;
+  right: -6px;
+  bottom: -6px;
+  width: 14px;
+  height: 14px;
+  border-radius: 9999px;
+  background: #0969da;
+  border: 2px solid #fff;
+  box-shadow: 0 0 0 1px rgba(9, 105, 218, 0.35);
+  cursor: nwse-resize;
+  display: none;
+}
+app-rich-text-editor .rte-image-node.is-selected .rte-image-handle {
+  display: block;
+}
