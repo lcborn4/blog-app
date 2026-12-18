@@ -204,7 +204,9 @@ export class BlogApiService {
 
   getRevision(id: string, revisionId: string): Observable<{ revision: BlogRevision }> {
     if (this.demo) {
-      return throwError(() => ({ error: { error: 'Demo mode: revision detail not available' } }));
+      const revision = demoBlogStore.getRevision(id, revisionId);
+      if (!revision) return throwError(() => ({ error: { error: 'Revision not found' } }));
+      return of({ revision }).pipe(delay(80));
     }
     return this.http.get<{ revision: BlogRevision }>(
       `${this.baseUrl}/admin/posts/${id}/revisions/${encodeURIComponent(revisionId)}`,
@@ -214,7 +216,12 @@ export class BlogApiService {
 
   restoreRevision(id: string, revisionId: string): Observable<{ post: BlogPost }> {
     if (this.demo) {
-      return throwError(() => ({ error: { error: 'Demo mode: restore not available' } }));
+      try {
+        return of({ post: demoBlogStore.restoreRevision(id, revisionId) }).pipe(delay(80));
+      } catch (err) {
+        const message = err instanceof Error ? err.message : 'Restore failed';
+        return throwError(() => ({ error: { error: message } }));
+      }
     }
     return this.http.post<{ post: BlogPost }>(
       `${this.baseUrl}/admin/posts/${id}/revisions/${encodeURIComponent(revisionId)}/restore`,

@@ -71,7 +71,7 @@ function parseCategory(value) {
   return { value: text };
 }
 
-/** Keep in sync with normalizeChildIds / orderChildPosts in src/app/blog/master-post.ts. */
+/** Keep in sync with orderChildrenLatestFirst in src/app/blog/child-order.ts. */
 function parseChildIds(value) {
   if (value === undefined || value === null) return { value: [] };
   if (!Array.isArray(value)) return { error: 'childIds must be an array' };
@@ -110,10 +110,11 @@ function orderChildItems(childIds, items, order) {
   const members = ids.map((id) => byId.get(id)).filter(Boolean);
   if (order === 'manual') return members;
   return [...members].sort((a, b) => {
-    const aKey = a.createdAt || a.eventDate || '';
-    const bKey = b.createdAt || b.eventDate || '';
-    if (aKey === bKey) return ids.indexOf(a.id) - ids.indexOf(b.id);
-    return aKey < bKey ? -1 : 1;
+    const byDate = String(b.eventDate || '').localeCompare(String(a.eventDate || ''));
+    if (byDate) return byDate;
+    const byCreated = String(b.createdAt || '').localeCompare(String(a.createdAt || ''));
+    if (byCreated) return byCreated;
+    return ids.indexOf(b.id) - ids.indexOf(a.id);
   });
 }
 
@@ -422,6 +423,21 @@ async function listAllPosts() {
   return [...drafts, ...scheduled, ...published];
 }
 
+function childLinkCreatesCycle(postId, childIds, byId) {
+  const seen = new Set();
+  const stack = [...childIds];
+  while (stack.length) {
+    const id = stack.pop();
+    if (id === postId) return true;
+    if (seen.has(id)) continue;
+    seen.add(id);
+    const post = byId.get(id);
+    if (!post) continue;
+    for (const childId of storedChildIds(post)) stack.push(childId);
+  }
+  return false;
+}
+
 async function assertMasterMembership(postId, childIds) {
   if (!childIds.length) return null;
   if (postId && childIds.includes(postId)) return 'A parent post cannot include itself';
@@ -433,24 +449,27 @@ async function assertMasterMembership(postId, childIds) {
 
   for (const child of children) {
     if (!child) return 'One of the included posts no longer exists';
-    if (storedChildIds(child).length) {
-      return `"${child.title}" is a parent post and cannot be nested`;
-    }
   }
 
   if (postId) {
-    const holder = all.find(
-      (post) => post.id !== postId && storedChildIds(post).includes(postId)
-    );
-    if (holder) {
-      return `This post is already inside "${holder.title}". Remove it there before making it a parent post`;
+    const byId = new Map(all.map((post) => [post.id, post]));
+    if (childLinkCreatesCycle(postId, childIds, byId)) {
+      return 'A post cannot contain itself through its child posts';
     }
   }
   return null;
 }
 
-function sectionView(item) {
-  return {
+function omitNestedPosts(items) {
+  const hidden = new Set();
+  for (const item of items) {
+    for (const id of storedChildIds(item)) hidden.add(id);
+  }
+  return items.filter((item) => !hidden.has(item.id));
+}
+
+function sectionView(item, sections) {
+  const view = {
     id: item.id,
     slug: item.slug,
     title: item.title,
@@ -458,15 +477,22 @@ function sectionView(item) {
     body: item.body || { type: 'doc', content: [] },
     createdAt: item.createdAt || null
   };
+  if (sections.length) view.sections = sections;
+  return view;
 }
 
-async function loadSections(item) {
+async function loadSections(item, seen = new Set()) {
+  if (!item?.id || seen.has(item.id)) return [];
+  seen.add(item.id);
   const ids = storedChildIds(item);
   if (!ids.length) return [];
   const loaded = await Promise.all(ids.map((id) => getById(id)));
-  return orderChildItems(ids, loaded, storedChildOrder(item))
-    .filter((child) => child.status === 'published')
-    .map(sectionView);
+  const ordered = orderChildItems(ids, loaded, storedChildOrder(item));
+  const sections = [];
+  for (const child of ordered) {
+    sections.push(sectionView(child, await loadSections(child, seen)));
+  }
+  return sections;
 }
 
 async function detachChildFromMasters(childId) {
@@ -533,7 +559,7 @@ export async function handler(event) {
 
     // Public
     if (method === 'GET' && path === '/posts') {
-      const items = await listByStatus('published');
+      const items = omitNestedPosts(await listByStatus('published'));
       return response(200, { posts: items.map(publicPostView) });
     }
 
@@ -543,14 +569,25 @@ export async function handler(event) {
         return response(404, { error: 'Post not found' });
       }
       const post = publicPostView(item);
+      post.sections = await loadSections(item);
+      const all = await listAllPosts();
+      if (all.some((parent) => storedChildIds(parent).includes(item.id))) post.category = null;
       return response(200, { post });
     }
 
     if (method === 'GET' && path.startsWith('/archive/')) {
       const year = params.year;
       const month = params.month;
-      const items = await listByStatus('published', { year, month });
-      return response(200, { posts: items.map(publicPostView), year, month: month || null });
+      const [all, items] = await Promise.all([
+        listByStatus('published'),
+        listByStatus('published', { year, month })
+      ]);
+      const hidden = new Set();
+      for (const item of all) {
+        for (const id of storedChildIds(item)) hidden.add(id);
+      }
+      const visible = items.filter((item) => !hidden.has(item.id));
+      return response(200, { posts: visible.map(publicPostView), year, month: month || null });
     }
 
     // Admin (JWT authorizer already ran; allowlist check here)

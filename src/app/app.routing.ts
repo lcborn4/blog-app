@@ -17,6 +17,30 @@ export const routes: Routes = [
     loadComponent: () => import('./admin/admin.component').then((m) => m.AdminComponent)
   },
   {
+    path: 'admin/new',
+    canActivate: [authGuard],
+    data: { editor: 'new' },
+    loadComponent: () => import('./admin/admin.component').then((m) => m.AdminComponent)
+  },
+  {
+    path: 'admin/:id/edit',
+    canActivate: [authGuard],
+    data: { editor: 'edit' },
+    loadComponent: () => import('./admin/admin.component').then((m) => m.AdminComponent)
+  },
+  {
+    path: 'admin/:id/add',
+    canActivate: [authGuard],
+    data: { editor: 'add' },
+    loadComponent: () => import('./admin/admin.component').then((m) => m.AdminComponent)
+  },
+  {
+    path: 'admin/:id',
+    canActivate: [authGuard],
+    data: { editor: 'view' },
+    loadComponent: () => import('./admin/admin.component').then((m) => m.AdminComponent)
+  },
+  {
     path: 'version',
     loadComponent: () => import('./version/version.component').then((m) => m.VersionComponent)
   },

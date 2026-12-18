@@ -1,5 +1,6 @@
+import { orderChildrenLatestFirst } from './child-order';
 import { normalizeCategory } from './category';
-import type { BlogPost, BlogPostInput, BlogRevisionSummary } from './blog.types';
+import type { BlogPost, BlogPostInput, BlogRevision, BlogRevisionSummary, BlogSection } from './blog.types';
 import { EXAMPLE_POSTS } from './example-posts';
 
 function clonePosts(): BlogPost[] {
@@ -18,7 +19,7 @@ function slugify(title: string): string {
 /** In-memory store used when environment.useDemoData is true. */
 export class DemoBlogStore {
   private posts: BlogPost[] = clonePosts();
-  private revisions = new Map<string, BlogRevisionSummary[]>();
+  private revisions = new Map<string, BlogRevision[]>();
 
   reset(): void {
     this.posts = clonePosts();
@@ -26,11 +27,17 @@ export class DemoBlogStore {
   }
 
   listPublished(): BlogPost[] {
-    return this.posts.filter((p) => p.status === 'published');
+    const hidden = this.nestedIds(true);
+    return this.posts.filter((p) => p.status === 'published' && !hidden.has(p.id));
   }
 
   getPublished(slug: string): BlogPost | undefined {
-    return this.posts.find((p) => p.slug === slug && p.status === 'published');
+    const post = this.posts.find((p) => p.slug === slug && p.status === 'published');
+    if (!post) return undefined;
+    const sections = this.sectionsFor(post);
+    const view = sections.length ? { ...post, sections } : { ...post };
+    if (this.nestedIds(false).has(post.id)) view.category = null;
+    return view;
   }
 
   listAdmin(): BlogPost[] {
@@ -115,12 +122,77 @@ export class DemoBlogStore {
   }
 
   deletePost(id: string): void {
-    this.posts = this.posts.filter((p) => p.id !== id);
+    this.posts = this.posts
+      .filter((p) => p.id !== id)
+      .map((p) => ({
+        ...p,
+        childIds: (p.childIds || []).filter((childId) => childId !== id)
+      }));
     this.revisions.delete(id);
   }
 
   listRevisions(id: string): BlogRevisionSummary[] {
     return this.revisions.get(id) || [];
+  }
+
+  getRevision(id: string, revisionId: string): BlogRevision | undefined {
+    const revision = (this.revisions.get(id) || []).find((item) => item.revisionId === revisionId);
+    return revision ? structuredClone(revision) : undefined;
+  }
+
+  restoreRevision(id: string, revisionId: string): BlogPost {
+    const revision = this.getRevision(id, revisionId);
+    if (!revision) throw new Error('Revision not found');
+    const post = this.require(id);
+    Object.assign(post, {
+      title: revision.title,
+      excerpt: revision.excerpt,
+      body: structuredClone(revision.body),
+      eventDate: revision.eventDate,
+      status: revision.status,
+      slug: revision.slug,
+      coverImage: revision.coverImage,
+      images: structuredClone(revision.images),
+      publishedAt: revision.publishedAt,
+      scheduledFor: revision.scheduledFor,
+      category: revision.category ?? null,
+      childIds: [...(revision.childIds || [])],
+      childOrder: revision.childOrder,
+      updatedAt: new Date().toISOString()
+    });
+    this.pushRevision(post, 'restore');
+    return post;
+  }
+
+  private nestedIds(publishedParentsOnly: boolean): Set<string> {
+    const ids = new Set<string>();
+    for (const post of this.posts) {
+      if (publishedParentsOnly && post.status !== 'published') continue;
+      for (const id of post.childIds || []) ids.add(id);
+    }
+    return ids;
+  }
+
+  private sectionsFor(post: BlogPost, seen = new Set<string>()): BlogSection[] {
+    if (seen.has(post.id)) return [];
+    seen.add(post.id);
+    const members = (post.childIds || [])
+      .map((id) => this.posts.find((item) => item.id === id))
+      .filter((item): item is BlogPost => !!item);
+    const ids = post.childIds || [];
+    const ordered = post.childOrder === 'manual' ? members : orderChildrenLatestFirst(ids, members);
+    return ordered.map((child) => {
+      const sections = this.sectionsFor(child, seen);
+      return {
+        id: child.id,
+        slug: child.slug,
+        title: child.title,
+        eventDate: child.eventDate,
+        body: child.body,
+        createdAt: child.createdAt ?? null,
+        ...(sections.length ? { sections } : {})
+      };
+    });
   }
 
   private require(id: string): BlogPost {
@@ -132,7 +204,7 @@ export class DemoBlogStore {
   private pushRevision(post: BlogPost, action: BlogRevisionSummary['action']): void {
     const list = this.revisions.get(post.id) || [];
     list.unshift({
-      revisionId: `rev-${Date.now()}`,
+      revisionId: `rev-${Date.now()}-${list.length}`,
       postId: post.id,
       action,
       editedBy: 'author@example.com',
@@ -140,7 +212,17 @@ export class DemoBlogStore {
       changedFields: ['title', 'body', 'status'],
       title: post.title,
       status: post.status || 'draft',
-      eventDate: post.eventDate
+      eventDate: post.eventDate,
+      excerpt: post.excerpt,
+      body: structuredClone(post.body),
+      slug: post.slug,
+      coverImage: post.coverImage,
+      images: structuredClone(post.images || []),
+      publishedAt: post.publishedAt,
+      scheduledFor: post.scheduledFor ?? null,
+      category: post.category ?? null,
+      childIds: [...(post.childIds || [])],
+      childOrder: post.childOrder
     });
     this.revisions.set(post.id, list);
   }

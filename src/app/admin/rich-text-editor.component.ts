@@ -17,6 +17,7 @@ import Link from '@tiptap/extension-link';
 import { BlogApiService } from '../blog/blog-api.service';
 import { imageLayout } from '../blog/blog-config';
 import { FontSize } from './font-size.extension';
+import { ImageRow, ImageSide } from './image-row.extension';
 import { ResizableImage } from './resizable-image.extension';
 
 @Component({
@@ -45,12 +46,27 @@ import { ResizableImage } from './resizable-image.extension';
       >
         <button type="button" class="rte-btn font-semibold" data-tooltip="Bold" aria-label="Bold" [class.rte-btn-active]="editor()?.isActive('bold')" (click)="editor()?.chain().focus().toggleBold().run()">B</button>
         <button type="button" class="rte-btn italic" data-tooltip="Italic" aria-label="Italic" [class.rte-btn-active]="editor()?.isActive('italic')" (click)="editor()?.chain().focus().toggleItalic().run()">I</button>
-        <button type="button" class="rte-btn" data-tooltip="Section heading" aria-label="Section heading" [class.rte-btn-active]="editor()?.isActive('heading', { level: 2 })" (click)="editor()?.chain().focus().toggleHeading({ level: 2 }).run()">H2</button>
+        <label class="sr-only" for="rte-heading">Heading</label>
+        <select
+          id="rte-heading"
+          class="rte-size"
+          aria-label="Heading"
+          title="Heading"
+          [value]="headingLevel()"
+          (mousedown)="rememberSelection()"
+          (change)="setHeading($any($event.target).value)"
+        >
+          <option value="">—</option>
+          @for (level of headingLevels; track level) {
+            <option [value]="level">{{ level }}</option>
+          }
+        </select>
         <label class="sr-only" for="rte-font-size">Font size</label>
         <select
           id="rte-font-size"
           class="rte-size"
           aria-label="Font size"
+          title="Font size"
           [value]="fontSize()"
           (mousedown)="rememberSelection()"
           (change)="setFontSize($any($event.target).value)"
@@ -76,7 +92,7 @@ import { ResizableImage } from './resizable-image.extension';
 
       <!-- Write surface -->
       <div class="relative overflow-visible">
-        <div #host class="prose prose-neutral max-w-none min-h-[180px] px-3 py-3"></div>
+        <div #host class="prose prose-neutral max-w-none min-h-[180px]"></div>
 
         @if (dragging()) {
           <div class="pointer-events-none absolute inset-0 flex items-center justify-center bg-blue-50/80 border-2 border-dashed border-blue-400 m-2 rounded-md">
@@ -176,6 +192,7 @@ import { ResizableImage } from './resizable-image.extension';
             #fileInput
             type="file"
             accept="image/jpeg,image/png,image/webp,image/gif"
+            multiple
             class="sr-only"
             [disabled]="uploading()"
             (change)="onFileSelected($event)"
@@ -224,13 +241,39 @@ import { ResizableImage } from './resizable-image.extension';
         background: #eaeef2;
         color: #24292f;
       }
+      :host ::ng-deep .blog-image-row {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: flex-start;
+        margin: 0.25rem -0.125rem;
+      }
+      :host ::ng-deep .blog-image-row .rte-image-node {
+        margin: 0 !important;
+        min-width: 0;
+        padding: 0 0.125rem;
+        box-sizing: border-box;
+      }
+      :host ::ng-deep .blog-image-row > p {
+        flex: 0 0 auto !important;
+        width: max-content;
+        max-width: 100%;
+        min-width: 1.5rem;
+        min-height: 1.6rem;
+        margin: 0.15rem 0.35rem !important;
+      }
+      :host ::ng-deep .blog-image-row > p[data-side='before'] {
+        order: -1;
+      }
       :host.image-layout-column ::ng-deep .rte-image-node {
         position: relative;
         display: block;
         max-width: 100%;
-        margin: 1.25rem auto;
+        margin: 0.25rem 0 !important;
         box-sizing: border-box;
         text-align: center;
+      }
+      :host.image-layout-column ::ng-deep .blog-image-row .rte-image-node {
+        margin: 0 !important;
       }
       :host.image-layout-inline ::ng-deep .rte-image-node {
         position: relative;
@@ -248,6 +291,51 @@ import { ResizableImage } from './resizable-image.extension';
         position: relative;
         line-height: 0;
         width: 100%;
+        cursor: grab;
+      }
+      :host ::ng-deep .rte-image-node.is-drop-before .rte-image-frame::after,
+      :host ::ng-deep .rte-image-node.is-drop-after .rte-image-frame::after,
+      :host ::ng-deep .rte-image-node.is-drop-above .rte-image-frame::after,
+      :host ::ng-deep .rte-image-node.is-drop-below .rte-image-frame::after {
+        position: absolute;
+        z-index: 6;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: rgba(9, 105, 218, 0.55);
+        color: #fff;
+        font: 700 0.8125rem/1 system-ui, sans-serif;
+        letter-spacing: 0.01em;
+        pointer-events: none;
+        border-radius: 0.375rem;
+      }
+      :host ::ng-deep .rte-image-node.is-drop-before .rte-image-frame::after {
+        content: 'Left';
+        left: 0;
+        top: 0;
+        bottom: 0;
+        width: 32%;
+      }
+      :host ::ng-deep .rte-image-node.is-drop-after .rte-image-frame::after {
+        content: 'Right';
+        right: 0;
+        top: 0;
+        bottom: 0;
+        width: 32%;
+      }
+      :host ::ng-deep .rte-image-node.is-drop-above .rte-image-frame::after {
+        content: 'Above';
+        left: 28%;
+        right: 28%;
+        top: 0;
+        height: 42%;
+      }
+      :host ::ng-deep .rte-image-node.is-drop-below .rte-image-frame::after {
+        content: 'Below';
+        left: 28%;
+        right: 28%;
+        bottom: 0;
+        height: 42%;
       }
       :host ::ng-deep .rte-image-node.is-selected .rte-image-frame {
         /* box-shadow instead of outline so selection chrome doesn't cover the caret */
@@ -255,10 +343,14 @@ import { ResizableImage } from './resizable-image.extension';
         border-radius: 0.375rem;
       }
       :host ::ng-deep .rte-image-caption-wrap {
-        display: block;
+        display: none;
         width: 100%;
-        margin-top: 0.5rem;
+        margin-top: 0.2rem;
         line-height: normal;
+      }
+      :host ::ng-deep .rte-image-node.is-selected .rte-image-caption-wrap,
+      :host ::ng-deep .rte-image-node.has-caption .rte-image-caption-wrap {
+        display: block;
       }
       :host ::ng-deep .rte-image-caption-input {
         display: block;
@@ -270,7 +362,7 @@ import { ResizableImage } from './resizable-image.extension';
         font-size: 0.875rem;
         line-height: 1.4;
         color: #57606a;
-        padding: 0.25rem 0.5rem;
+        padding: 0.1rem 0.25rem;
       }
       :host ::ng-deep .rte-image-caption-input:focus {
         outline: none;
@@ -299,6 +391,10 @@ import { ResizableImage } from './resizable-image.extension';
       :host ::ng-deep .rte-image-node.is-selected .rte-image-toolbar,
       :host ::ng-deep .rte-image-node:hover .rte-image-toolbar {
         display: inline-flex;
+      }
+      :host ::ng-deep .ProseMirror.is-image-dragging .rte-image-toolbar,
+      :host ::ng-deep .ProseMirror.is-image-dragging .rte-image-handle {
+        display: none !important;
       }
       :host ::ng-deep .rte-image-toolbar-label {
         padding: 0 0.25rem;
@@ -387,6 +483,7 @@ import { ResizableImage } from './resizable-image.extension';
       :host ::ng-deep .ProseMirror {
         outline: none;
         min-height: 160px;
+        padding: 0.75rem;
       }
       :host ::ng-deep .ProseMirror p.is-editor-empty:first-child::before {
         color: #6e7781;
@@ -426,12 +523,10 @@ export class RichTextEditorComponent implements AfterViewInit, OnDestroy {
   readonly linkText = signal('');
   readonly linkUrl = signal('https://');
   readonly linkError = signal<string | null>(null);
-  readonly fontSizes = [
-    { value: '', label: 'Normal' },
-    { value: '14px', label: 'Small' },
-    { value: '20px', label: 'Large' },
-    { value: '28px', label: 'Extra large' }
-  ];
+  readonly headingLevels = [1, 2, 3, 4, 5, 6];
+  readonly fontSizes = [8, 9, 10, 11, 12, 14, 16, 18, 20, 22, 24, 26, 28, 32, 36, 40, 48, 56, 64, 72, 80, 96].map(
+    (size) => ({ value: `${size}px`, label: String(size) })
+  );
 
   private savedFrom: number | null = null;
   private savedTo: number | null = null;
@@ -449,9 +544,11 @@ export class RichTextEditorComponent implements AfterViewInit, OnDestroy {
           // TipTap v3 StarterKit includes Link — disable to avoid duplicates
           link: false
         }),
+        ImageRow,
+        ImageSide,
         ResizableImage.configure({
           layout: this.layout,
-          allowBase64: false,
+          allowBase64: true,
           HTMLAttributes: { class: 'blog-image' }
         }),
         Link.configure({ openOnClick: false }),
@@ -482,7 +579,7 @@ export class RichTextEditorComponent implements AfterViewInit, OnDestroy {
               const file = item.getAsFile();
               if (file) {
                 event.preventDefault();
-                void this.uploadAndInsert(file);
+                void this.insertFiles([file]);
                 return true;
               }
             }
@@ -576,9 +673,18 @@ export class RichTextEditorComponent implements AfterViewInit, OnDestroy {
     this.closeLinkModal();
   }
 
+  headingLevel(): string {
+    const ed = this.editor();
+    if (!ed) return '';
+    for (const level of this.headingLevels) {
+      if (ed.isActive('heading', { level })) return String(level);
+    }
+    return '';
+  }
+
   fontSize(): string {
     const size = this.editor()?.getAttributes('fontSize')['size'];
-    return typeof size === 'string' ? size : '';
+    return typeof size === 'string' && size ? size : '16px';
   }
 
   rememberSelection(): void {
@@ -586,6 +692,24 @@ export class RichTextEditorComponent implements AfterViewInit, OnDestroy {
     if (!selection) return;
     this.savedFrom = selection.from;
     this.savedTo = selection.to;
+  }
+
+  setHeading(level: string): void {
+    const ed = this.editor();
+    if (!ed) return;
+    const parsed = Number(level);
+    let chain = ed.chain();
+    if (this.savedFrom != null && this.savedTo != null) {
+      chain = chain.setTextSelection({ from: this.savedFrom, to: this.savedTo });
+    }
+    chain = chain.focus();
+    if (parsed >= 1 && parsed <= 6) {
+      chain.setHeading({ level: parsed as 1 | 2 | 3 | 4 | 5 | 6 }).run();
+    } else {
+      chain.setParagraph().run();
+    }
+    this.savedFrom = null;
+    this.savedTo = null;
   }
 
   setFontSize(size: string): void {
@@ -596,7 +720,7 @@ export class RichTextEditorComponent implements AfterViewInit, OnDestroy {
       chain = chain.setTextSelection({ from: this.savedFrom, to: this.savedTo });
     }
     chain = chain.focus();
-    if (!size) chain.unsetFontSize().run();
+    if (!size || size === '16px') chain.unsetFontSize().run();
     else chain.setFontSize(size).run();
     this.savedFrom = null;
     this.savedTo = null;
@@ -620,9 +744,9 @@ export class RichTextEditorComponent implements AfterViewInit, OnDestroy {
 
   onFileSelected(event: Event): void {
     const input = event.target as HTMLInputElement;
-    const file = input.files?.[0];
+    const files = [...(input.files || [])];
     input.value = '';
-    if (file) void this.uploadAndInsert(file);
+    if (files.length) void this.insertFiles(files);
   }
 
   onDragEnter(event: DragEvent): void {
@@ -648,75 +772,91 @@ export class RichTextEditorComponent implements AfterViewInit, OnDestroy {
     event.preventDefault();
     this.dragDepth = 0;
     this.dragging.set(false);
-    const file = event.dataTransfer?.files?.[0];
-    if (file && file.type.startsWith('image/')) {
-      void this.uploadAndInsert(file);
-    }
+    const files = [...(event.dataTransfer?.files || [])].filter((file) => file.type.startsWith('image/'));
+    if (files.length) void this.insertFiles(files);
   }
 
   private isFileDrag(event: DragEvent): boolean {
     return !!event.dataTransfer?.types && [...event.dataTransfer.types].includes('Files');
   }
 
-  private async uploadAndInsert(file: File): Promise<void> {
-    if (!/^image\/(jpeg|png|webp|gif)$/.test(file.type)) {
-      this.uploadError.set('Use jpeg, png, webp, or gif');
-      return;
-    }
-    if (file.size > 5 * 1024 * 1024) {
-      this.uploadError.set('Image must be under 5MB');
-      return;
-    }
-
+  private async insertFiles(files: File[]): Promise<void> {
     this.uploading.set(true);
     this.uploadProgress.set(5);
     this.uploadError.set(null);
-    this.uploadName.set(file.name);
-
+    this.uploadName.set(files.length === 1 ? files[0].name : `${files.length} images`);
     const progressTimer = window.setInterval(() => {
       this.uploadProgress.update((p) => (p < 90 ? p + 7 : p));
     }, 160);
 
     try {
-      const meta = await new Promise<{ uploadUrl: string; publicUrl: string }>((resolve, reject) => {
-        this.api.createUpload(file.type).subscribe({
-          next: resolve,
-          error: (err) => reject(err)
-        });
-      });
-
-      this.uploadProgress.set(50);
-
-      const put = await fetch(meta.uploadUrl, {
-        method: 'PUT',
-        headers: { 'Content-Type': file.type },
-        body: file
-      });
-      if (!put.ok) throw new Error(`Upload failed (${put.status})`);
-
+      const images = [];
+      for (const file of files) images.push(await this.storeImage(file));
+      const ed = this.editor();
+      if (!ed || !images.length) return;
+      if (images.length === 1) {
+        const image = images[0];
+        ed.chain()
+          .focus()
+          .setImage({ src: image.src, alt: image.alt })
+          .updateAttributes('image', { width: '100%', alt: image.alt, title: image.alt, caption: null })
+          .run();
+      } else {
+        const width = `${Math.max(10, Math.round(100 / images.length))}%`;
+        ed.chain()
+          .focus()
+          .insertContent({
+            type: 'imageRow',
+            content: images.map((image) => ({
+              type: 'image',
+              attrs: { src: image.src, alt: image.alt, title: image.alt, width, caption: null }
+            }))
+          })
+          .run();
+      }
       this.uploadProgress.set(100);
-      const alt = file.name.replace(/\.[^.]+$/, '').replace(/[-_]+/g, ' ').trim();
-      this.editor()
-        ?.chain()
-        .focus()
-        .setImage({ src: meta.publicUrl, alt })
-        .updateAttributes('image', { width: '100%', alt, title: alt, caption: null })
-        .run();
-      this.latestHtml = this.editor()?.getHTML() || '';
+      this.latestHtml = ed.getHTML() || '';
       this.contentChange.emit(this.latestHtml);
     } catch (err: unknown) {
-      const message =
-        err && typeof err === 'object' && 'error' in err
-          ? String((err as { error?: { error?: string } }).error?.error || 'Upload failed')
-          : err instanceof Error
-            ? err.message
-            : 'Upload failed';
+      const message = err instanceof Error ? err.message : 'Upload failed';
       this.uploadError.set(message);
     } finally {
       window.clearInterval(progressTimer);
       this.uploading.set(false);
       this.uploadProgress.set(0);
     }
+  }
+
+  private async storeImage(file: File): Promise<{ src: string; alt: string }> {
+    if (!/^image\/(jpeg|png|webp|gif)$/.test(file.type)) {
+      throw new Error('Use jpeg, png, webp, or gif');
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      throw new Error('Image must be under 5MB');
+    }
+    const alt = file.name.replace(/\.[^.]+$/, '').replace(/[-_]+/g, ' ').trim();
+    const meta = await new Promise<{ uploadUrl: string; publicUrl: string }>((resolve, reject) => {
+      this.api.createUpload(file.type).subscribe({
+        next: resolve,
+        error: (err) => reject(err instanceof Error ? err : new Error('Upload failed'))
+      });
+    });
+    if (!meta.uploadUrl) {
+      const src = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result || ''));
+        reader.onerror = () => reject(new Error('Could not read image'));
+        reader.readAsDataURL(file);
+      });
+      return { src, alt };
+    }
+    const put = await fetch(meta.uploadUrl, {
+      method: 'PUT',
+      headers: { 'Content-Type': file.type },
+      body: file
+    });
+    if (!put.ok) throw new Error(`Upload failed (${put.status})`);
+    return { src: meta.publicUrl, alt };
   }
 }
 

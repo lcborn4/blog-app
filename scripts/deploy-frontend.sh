@@ -32,7 +32,7 @@ fi
 
 BUCKET=$(python3 -c "import json; print(json.load(open('$SECRETS'))['bucket'])")
 DIST_ID=$(python3 -c "import json; print(json.load(open('$SECRETS'))['distributionId'])")
-# Cool Confessions serves under /blog/ in the bucket; loganborn blog bucket is root.
+# Cool Confession serves under /blog/ in the bucket; loganborn blog bucket is root.
 PREFIX=$(python3 -c "import json; print(json.load(open('$SECRETS')).get('prefix',''))")
 S3_URI="s3://${BUCKET}/${PREFIX}"
 S3_URI="${S3_URI%/}/"

@@ -1,6 +1,6 @@
 export type BlogStatus = 'draft' | 'scheduled' | 'published';
 
-/** created = oldest first. manual = the stored childIds sequence. */
+/** created = latest event date first. manual = the stored childIds sequence. */
 export type ChildOrder = 'created' | 'manual';
 
 export interface BlogImage {
@@ -28,7 +28,7 @@ export interface BlogPost {
   category?: string | null;
   /** Member posts, in stored order. Empty unless this post is a parent post. */
   childIds?: string[];
-  /** How readers should order childIds. Defaults to oldest created first. */
+  /** How readers should order childIds. Defaults to latest event date first. */
   childOrder?: ChildOrder;
   /** Published members in read order. Present on the single public post. */
   sections?: BlogSection[];
@@ -41,6 +41,8 @@ export interface BlogSection {
   eventDate: string;
   body: unknown;
   createdAt?: string | null;
+  /** This member's own child posts, in read order. */
+  sections?: BlogSection[];
 }
 
 export interface BlogPostInput {

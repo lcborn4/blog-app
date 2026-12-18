@@ -8,10 +8,10 @@ import {
   signal,
   viewChild
 } from '@angular/core';
-import { DatePipe } from '@angular/common';
+import { DatePipe, NgTemplateOutlet } from '@angular/common';
 import { DomSanitizer, SafeHtml } from '@angular/platform-browser';
 import { FormsModule } from '@angular/forms';
-import { RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { AuthService } from './auth.service';
 import {
   BlogApiService,
@@ -23,12 +23,26 @@ import {
 import { environment } from '../../environments/environment';
 import { imageLayout } from '../blog/blog-config';
 import { categoryError, categoryLabelList, normalizeCategory } from '../blog/category';
+import { compareReadingOrder, orderChildrenLatestFirst, type ReadingSort } from '../blog/child-order';
 import { RichTextEditorComponent } from './rich-text-editor.component';
+import { Subscription } from 'rxjs';
+
+type ReadingPiece =
+  | { kind: 'self'; key: 'self'; eventDate: string; createdAt: string; html: SafeHtml | '' }
+  | {
+      kind: 'child';
+      key: string;
+      id: string;
+      eventDate: string;
+      createdAt: string;
+      child: BlogPost;
+      childIndex: number;
+    };
 
 @Component({
   standalone: true,
   selector: 'app-admin',
-  imports: [FormsModule, RouterLink, DatePipe, RichTextEditorComponent],
+  imports: [FormsModule, RouterLink, DatePipe, NgTemplateOutlet, RichTextEditorComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="max-w-4xl mx-auto px-4 py-10 space-y-10">
@@ -37,7 +51,23 @@ import { RichTextEditorComponent } from './rich-text-editor.component';
           <h1 class="text-3xl font-semibold tracking-tight">Blog Admin</h1>
           <p class="text-sm text-gray-600 mt-1">Signed in as {{ auth.email() }}</p>
         </div>
-        <div class="flex flex-wrap gap-3">
+        <div class="flex flex-wrap items-center gap-3">
+          @if (editorMode() === 'list') {
+            <a
+              routerLink="/admin/new"
+              class="rounded-md bg-black px-3 py-1.5 text-sm text-white hover:bg-gray-800"
+              >New post</a
+            >
+          } @else {
+            @for (parent of parentsOf(viewing()); track parent.id) {
+              <a
+                class="text-sm text-gray-600 hover:text-black"
+                [routerLink]="['/admin', parent.id]"
+                >Back to {{ parent.title }}</a
+              >
+            }
+            <a routerLink="/admin" class="text-sm text-gray-600 hover:text-black">Back to posts</a>
+          }
           @if (siteHomeUrl) {
             <a [href]="siteHomeUrl" class="text-sm text-gray-600 hover:text-black">{{ siteHomeLabel }}</a>
           }
@@ -48,6 +78,7 @@ import { RichTextEditorComponent } from './rich-text-editor.component';
         </div>
       </div>
 
+      @if (editorMode() === 'new' || editorMode() === 'edit' || editorMode() === 'add') {
       <section
         id="post-editor"
         class="space-y-4 border-t pt-8"
@@ -60,7 +91,7 @@ import { RichTextEditorComponent } from './rich-text-editor.component';
             <div>
               <p class="text-sm font-semibold text-sky-950">Adding to “{{ parent.title }}”</p>
               <p class="text-xs text-sky-900/80 mt-0.5">
-                Write a new post. Saving adds it to the end of that post and keeps the new post in the list.
+                Write a new post. Saving puts it under that post, and the parent keeps this post’s text.
               </p>
             </div>
             <button
@@ -78,7 +109,11 @@ import { RichTextEditorComponent } from './rich-text-editor.component';
             <div>
               <p class="text-sm font-semibold text-amber-950">Editing existing post</p>
               <p class="text-xs text-amber-900/80 mt-0.5">
-                Changes update “{{ editingTitle() }}” — not a new blog entry.
+                @if (omitSubject()) {
+                  Changes update this post. A header in the text is the heading.
+                } @else {
+                  Changes update “{{ editingTitle() }}” — not a new blog entry.
+                }
               </p>
             </div>
             <button
@@ -86,15 +121,13 @@ import { RichTextEditorComponent } from './rich-text-editor.component';
               class="shrink-0 rounded-md border border-amber-400 bg-white px-3 py-1.5 text-sm text-amber-950 hover:bg-amber-100"
               (click)="cancelEdit()"
             >
-              Switch to new draft
+              Back to posts
             </button>
           </div>
         } @else {
           <div class="rounded-md border border-sky-200 bg-sky-50 px-4 py-3">
-            <p class="text-sm font-semibold text-sky-950">New draft</p>
-            <p class="text-xs text-sky-900/80 mt-0.5">
-              This creates a new post. To change an existing one, use Edit in the list below.
-            </p>
+            <p class="text-sm font-semibold text-sky-950">New post</p>
+            <p class="text-xs text-sky-900/80 mt-0.5">This creates a new post.</p>
           </div>
         }
 
@@ -117,12 +150,14 @@ import { RichTextEditorComponent } from './rich-text-editor.component';
           [class.ring-sky-300]="!!addingTo()"
           [class.ring-offset-2]="!!editingId() || !!addingTo()"
         >
-          <input
-            class="border rounded px-3 py-2"
-            placeholder="Subject"
-            [(ngModel)]="title"
-            name="title"
-          />
+          @if (!omitSubject()) {
+            <input
+              class="border rounded px-3 py-2"
+              placeholder="Subject"
+              [(ngModel)]="title"
+              name="title"
+            />
+          }
 
           <label class="grid gap-1 text-sm text-gray-600">
             <span>Event date</span>
@@ -135,24 +170,23 @@ import { RichTextEditorComponent } from './rich-text-editor.component';
             <span class="text-xs text-gray-500">When it happened (can differ from publish day).</span>
           </label>
 
-          <label class="grid gap-1 text-sm text-gray-600">
-            <span>Category</span>
-            <input
-              class="border rounded px-3 py-2 text-gray-900"
-              list="blog-categories"
-              placeholder="Daily"
-              [(ngModel)]="category"
-              name="category"
-            />
-            <datalist id="blog-categories">
-              @for (name of categoryChoices(); track name) {
-                <option [value]="name"></option>
-              }
-            </datalist>
-            <span class="text-xs text-gray-500">
-              Shelf on the index, such as Daily or Golf. Leave blank for none.
-            </span>
-          </label>
+          @if (!omitSubject()) {
+            <label class="grid gap-1 text-sm text-gray-600">
+              <span>Category</span>
+              <input
+                class="border rounded px-3 py-2 text-gray-900"
+                list="blog-categories"
+                placeholder="Daily"
+                [(ngModel)]="category"
+                name="category"
+              />
+              <datalist id="blog-categories">
+                @for (name of categoryChoices(); track name) {
+                  <option [value]="name"></option>
+                }
+              </datalist>
+            </label>
+          }
 
           <app-rich-text-editor (contentChange)="bodyHtml = $event" />
 
@@ -187,153 +221,374 @@ import { RichTextEditorComponent } from './rich-text-editor.component';
                 Save new draft
               }
             </button>
-            @if (editingId() || addingTo()) {
-              <button
-                type="button"
-                class="rounded-md border border-gray-300 bg-white px-4 py-2 text-sm text-gray-700 hover:bg-gray-50"
-                (click)="cancelEdit()"
-              >
-                Cancel
-              </button>
-            }
+            <button
+              type="button"
+              class="rounded-md border border-gray-300 bg-white px-4 py-2 text-sm text-gray-700 hover:bg-gray-50"
+              (click)="cancelEdit()"
+            >
+              Cancel
+            </button>
           </div>
         </div>
       </section>
+      }
 
-      <section class="space-y-4 border-t pt-8">
-        <h2 class="text-xl font-medium">Posts</h2>
+      @if (editorMode() === 'list') {
         @if (loading()) {
           <p class="text-sm text-gray-500">Loading…</p>
         } @else if (!posts().length) {
           <p class="text-sm text-gray-500">No posts yet.</p>
         } @else {
-          <ul class="divide-y border rounded">
-            @for (post of posts(); track post.id) {
-              <li
-                class="p-4 space-y-3"
-                [class.bg-amber-50/60]="editingId() === post.id"
-                [class.bg-sky-50/70]="addingTo()?.id === post.id"
-              >
-                <div class="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
-                  <div>
-                    <div class="font-medium flex flex-wrap items-center gap-2">
-                      {{ post.title }}
-                      @if (editingId() === post.id) {
-                        <span
-                          class="rounded bg-amber-200 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-amber-950"
-                          >Editing</span
-                        >
-                      }
-                      @if (addingTo()?.id === post.id) {
-                        <span
-                          class="rounded bg-sky-200 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-sky-950"
-                          >Adding</span
-                        >
-                      }
-                    </div>
-                    <div class="text-xs text-gray-500 mt-1">
-                      {{ statusLabel(post.status) }}
-                      @if (post.category) {
-                        · {{ post.category }}
-                      }
-                      · {{ post.eventDate | date: 'mediumDate' }}
-                      @if (post.status === 'scheduled' && post.scheduledFor) {
-                        · Goes live {{ post.scheduledFor | date: 'medium' }}
-                      }
-                      @if (post.status === 'published' && postedDiffers(post)) {
-                        · Posted {{ post.publishedAt | date: 'mediumDate' }}
-                      }
-                    </div>
-                  </div>
-                  <div class="flex flex-wrap gap-2">
-                    <button
-                      type="button"
-                      class="text-sm border rounded px-3 py-1 hover:bg-gray-50"
-                      [disabled]="loadingEdit()"
-                      (click)="openEditChoice(post)"
-                    >
-                      Edit
-                    </button>
-                    <button
-                      type="button"
-                      class="text-sm border rounded px-3 py-1 hover:bg-gray-50"
-                      [disabled]="loadingEdit()"
-                      (click)="startAddTo(post)"
-                    >
-                      Add to post
-                    </button>
-                    <button
-                      type="button"
-                      class="text-sm border rounded px-3 py-1 hover:bg-gray-50"
-                      (click)="openHistory(post)"
-                    >
-                      History
-                    </button>
-                    @if (post.status === 'draft') {
-                      <button
-                        type="button"
-                        class="text-sm border rounded px-3 py-1 hover:bg-gray-50"
-                        (click)="askPublish(post)"
-                      >
-                        Publish now
-                      </button>
-                      <button
-                        type="button"
-                        class="text-sm border rounded px-3 py-1 hover:bg-gray-50"
-                        (click)="askSchedule(post)"
-                      >
-                        Schedule
-                      </button>
-                    } @else if (post.status === 'scheduled') {
-                      <button
-                        type="button"
-                        class="text-sm border rounded px-3 py-1 hover:bg-gray-50"
-                        (click)="askPublish(post)"
-                      >
-                        Publish now
-                      </button>
-                      <button
-                        type="button"
-                        class="text-sm border rounded px-3 py-1 hover:bg-gray-50"
-                        (click)="askSchedule(post)"
-                      >
-                        Reschedule
-                      </button>
-                      <button
-                        type="button"
-                        class="text-sm border rounded px-3 py-1 hover:bg-gray-50"
-                        (click)="unschedule(post)"
-                      >
-                        Unschedule
-                      </button>
-                    } @else {
-                      <button
-                        type="button"
-                        class="text-sm border rounded px-3 py-1 hover:bg-gray-50"
-                        (click)="unpublish(post)"
-                      >
-                        Unpublish
-                      </button>
-                      <a
-                        class="text-sm border rounded px-3 py-1 hover:bg-gray-50"
-                        [routerLink]="['/', post.slug]"
-                        >View</a
-                      >
-                    }
-                    <button
-                      type="button"
-                      class="text-sm border rounded px-3 py-1 text-red-700 hover:bg-red-50"
-                      (click)="askDelete(post)"
-                    >
-                      Delete
-                    </button>
-                  </div>
-                </div>
-              </li>
-            }
-          </ul>
+          @if (postGroups().posts.length) {
+            <section class="space-y-4">
+              <h2 class="text-xl font-medium">Posts</h2>
+              <ul class="divide-y border rounded">
+                @for (post of postGroups().posts; track post.id) {
+                  <li class="p-4">
+                    <ng-container *ngTemplateOutlet="postRow; context: { $implicit: post }" />
+                  </li>
+                }
+              </ul>
+            </section>
+          }
+          @if (postGroups().scheduled.length) {
+            <section class="space-y-4">
+              <h2 class="text-xl font-medium">Scheduled</h2>
+              <ul class="divide-y border rounded">
+                @for (post of postGroups().scheduled; track post.id) {
+                  <li class="p-4">
+                    <ng-container *ngTemplateOutlet="postRow; context: { $implicit: post }" />
+                  </li>
+                }
+              </ul>
+            </section>
+          }
+          <ng-template #postRow let-post>
+            <a
+              class="block rounded-md px-1 py-0.5 text-left hover:bg-gray-50"
+              [routerLink]="['/admin', post.id]"
+            >
+              <div class="font-medium">
+                {{ post.title }}
+                @if (childrenOf(post).length) {
+                  <span class="ml-2 text-xs font-normal text-gray-500">
+                    {{ childLabel(childrenOf(post).length) }}
+                  </span>
+                }
+              </div>
+              <div class="mt-1 text-xs text-gray-500">
+                {{ statusLabel(post.status) }}
+                @if (post.category) {
+                  · {{ post.category }}
+                }
+                · {{ post.eventDate | date: 'mediumDate' }}
+                @if (post.status === 'scheduled' && post.scheduledFor) {
+                  · Goes live {{ post.scheduledFor | date: 'medium' }}
+                }
+                @if (post.status === 'published' && postedDiffers(post)) {
+                  · Posted {{ post.publishedAt | date: 'mediumDate' }}
+                }
+              </div>
+            </a>
+          </ng-template>
         }
-      </section>
+      }
+
+      @if (editorMode() === 'view') {
+        @if (loadingEdit()) {
+          <p class="text-sm text-gray-500">Loading…</p>
+        } @else if (viewing(); as post) {
+          <div class="grid items-start gap-8 border-t pt-8 lg:grid-cols-[minmax(0,1fr)_11rem]">
+            <article class="min-w-0 space-y-6">
+              <header class="space-y-2">
+                @for (parent of parentsOf(post); track parent.id) {
+                  <a
+                    class="inline-block text-sm text-gray-600 hover:text-black"
+                    [routerLink]="['/admin', parent.id]"
+                    >← {{ parent.title }}</a
+                  >
+                }
+                @if (!parentsOf(post).length || childrenOf(post).length) {
+                <div class="flex flex-wrap items-end justify-between gap-3">
+                  @if (!parentsOf(post).length) {
+                    <h2 class="text-3xl font-semibold tracking-tight">{{ post.title }}</h2>
+                  }
+                  @if (childrenOf(post).length) {
+                    <label class="flex items-center gap-2 text-sm text-gray-600">
+                      <span>Sort</span>
+                      <select
+                        class="rounded-md border border-gray-300 bg-white px-2.5 py-1.5 text-sm text-gray-900"
+                        [value]="contentSort()"
+                        (change)="setContentSort($any($event.target).value)"
+                      >
+                        <option value="latest">Latest first</option>
+                        <option value="oldest">Oldest first</option>
+                        <option value="arranged">Arranged</option>
+                      </select>
+                    </label>
+                  }
+                </div>
+                }
+                <p class="text-sm text-gray-500">
+                  <span [class]="post.status === 'draft' ? 'font-medium text-amber-800' : ''">{{
+                    statusLabel(post.status)
+                  }}</span>
+                  @if (post.category && !parentsOf(post).length) {
+                    · {{ post.category }}
+                  }
+                  @if (!childrenOf(post).length) {
+                    · {{ post.eventDate | date: 'MMMM d, y' }}
+                  }
+                  @if (post.status === 'scheduled' && post.scheduledFor) {
+                    · Goes live {{ post.scheduledFor | date: 'medium' }}
+                  }
+                </p>
+              </header>
+              @if (!childrenOf(post).length && viewingHtml()) {
+                <div
+                  class="prose prose-neutral max-w-none blog-body"
+                  [class.image-layout-column]="layout === 'column'"
+                  [class.image-layout-inline]="layout === 'inline'"
+                  [class.rounded-md]="post.status === 'draft'"
+                  [class.bg-amber-50]="post.status === 'draft'"
+                  [class.px-4]="post.status === 'draft'"
+                  [class.py-3]="post.status === 'draft'"
+                  [innerHTML]="viewingHtml()"
+                ></div>
+              }
+              @for (piece of childrenOf(post).length ? readingPieces(post) : []; track piece.key; let first = $first) {
+                @if (piece.kind === 'self') {
+                  <section
+                    class="space-y-3"
+                    [class.border-t]="!first"
+                    [class.border-gray-200]="!first"
+                    [class.pt-6]="!first"
+                    [class.rounded-md]="post.status === 'draft'"
+                    [class.bg-amber-50]="post.status === 'draft'"
+                    [class.px-4]="post.status === 'draft'"
+                    [class.py-3]="post.status === 'draft'"
+                  >
+                    <p class="text-sm" [class.text-gray-500]="post.status !== 'draft'" [class.text-amber-900]="post.status === 'draft'">
+                      @if (post.status === 'draft') {
+                        <span class="font-medium text-amber-800">Draft</span>
+                        <span> · </span>
+                      }
+                      {{ post.eventDate | date: 'MMMM d, y' }}
+                    </p>
+                    <div
+                      class="prose prose-neutral max-w-none blog-body"
+                      [class.image-layout-column]="layout === 'column'"
+                      [class.image-layout-inline]="layout === 'inline'"
+                      [innerHTML]="piece.html"
+                    ></div>
+                  </section>
+                } @else {
+                  <section
+                    class="border-gray-200"
+                    [class.border-t]="!first"
+                    [class.pt-6]="!first"
+                  >
+                    <div class="flex items-start justify-between gap-3">
+                      <a
+                        class="block min-w-0 flex-1 space-y-3 rounded-md px-3 py-3 hover:bg-gray-50"
+                        [class.bg-amber-50]="piece.child.status === 'draft'"
+                        [class.hover:bg-amber-100]="piece.child.status === 'draft'"
+                        [routerLink]="['/admin', piece.child.id]"
+                      >
+                        <p
+                          class="text-sm text-gray-500"
+                          [class.text-amber-900]="piece.child.status === 'draft'"
+                        >
+                          <span [class.font-medium]="piece.child.status === 'draft'" [class.text-amber-800]="piece.child.status === 'draft'">{{
+                            statusLabel(piece.child.status)
+                          }}</span>
+                          · {{ piece.child.eventDate | date: 'MMMM d, y' }}
+                          @if (childrenOf(piece.child).length) {
+                            · {{ childLabel(childrenOf(piece.child).length) }}
+                          }
+                        </p>
+                        @if (bodyOf(piece.child); as html) {
+                          <div
+                            class="prose prose-neutral max-w-none blog-body"
+                            [class.image-layout-column]="layout === 'column'"
+                            [class.image-layout-inline]="layout === 'inline'"
+                            [innerHTML]="html"
+                          ></div>
+                        }
+                      </a>
+                      @if (contentSort() === 'arranged' && childrenOf(post).length > 1) {
+                        <div class="flex flex-wrap gap-2">
+                          <button
+                            type="button"
+                            class="rounded-md border border-gray-300 px-3 py-1.5 text-sm text-gray-800 hover:bg-gray-50 disabled:opacity-40"
+                            [disabled]="piece.childIndex === 0 || movingChildren()"
+                            (click)="moveChild(post, piece.childIndex, -1)"
+                          >
+                            Up
+                          </button>
+                          <button
+                            type="button"
+                            class="rounded-md border border-gray-300 px-3 py-1.5 text-sm text-gray-800 hover:bg-gray-50 disabled:opacity-40"
+                            [disabled]="piece.childIndex === childrenOf(post).length - 1 || movingChildren()"
+                            (click)="moveChild(post, piece.childIndex, 1)"
+                          >
+                            Down
+                          </button>
+                        </div>
+                      }
+                    </div>
+                  </section>
+                }
+              }
+
+              @if (historyAvailable()) {
+              <section class="border-t border-gray-200 pt-4">
+                <button
+                  type="button"
+                  class="rounded-md border border-gray-300 px-3 py-2 text-sm text-gray-800 hover:bg-gray-50"
+                  [attr.aria-expanded]="historyOpen()"
+                  (click)="toggleHistory(post)"
+                >
+                  {{ historyOpen() ? 'Hide history' : 'Show history' }}
+                </button>
+                @if (historyOpen()) {
+                  <div class="mt-4 grid gap-0 overflow-hidden rounded-md border border-gray-200 md:grid-cols-[minmax(0,16rem)_1fr]">
+                    <div class="max-h-80 overflow-y-auto border-b border-gray-200 md:border-b-0 md:border-r">
+                      @if (historyLoading()) {
+                        <p class="p-4 text-sm text-gray-500">Loading…</p>
+                      } @else if (!revisions().length) {
+                        <p class="p-4 text-sm text-gray-500">
+                          No history yet. Edits and status changes will show up here.
+                        </p>
+                      } @else {
+                        <ul class="divide-y">
+                          @for (rev of revisions(); track rev.revisionId) {
+                            <li>
+                              <button
+                                type="button"
+                                class="w-full px-4 py-3 text-left hover:bg-gray-50"
+                                [class.bg-sky-50]="selectedRevisionId() === rev.revisionId"
+                                (click)="selectRevision(rev)"
+                              >
+                                <div class="text-sm font-medium text-gray-900">{{ actionLabel(rev.action) }}</div>
+                                <div class="mt-0.5 text-xs text-gray-500">{{ rev.createdAt | date: 'medium' }}</div>
+                                @if (rev.editedBy) {
+                                  <div class="text-xs text-gray-500">{{ rev.editedBy }}</div>
+                                }
+                              </button>
+                            </li>
+                          }
+                        </ul>
+                      }
+                    </div>
+                    <div class="min-h-40 p-4">
+                      @if (revisionLoading()) {
+                        <p class="text-sm text-gray-500">Loading revision…</p>
+                      } @else if (selectedRevision(); as rev) {
+                        <div class="mb-4 flex flex-wrap items-center justify-between gap-2">
+                          <p class="text-sm text-gray-600">Snapshot from {{ rev.createdAt | date: 'medium' }}</p>
+                          <button
+                            type="button"
+                            class="rounded-md bg-amber-700 px-3 py-1.5 text-sm text-white hover:bg-amber-800"
+                            (click)="askRestore(rev)"
+                          >
+                            Restore this version
+                          </button>
+                        </div>
+                        <h4 class="text-2xl font-semibold tracking-tight">{{ rev.title }}</h4>
+                        <p class="mt-1 text-sm text-gray-500">
+                          @if (rev.category) {
+                            {{ rev.category }} ·
+                          }
+                          {{ rev.eventDate | date: 'MMMM d, y' }}
+                          · {{ statusLabel(rev.status) }}
+                        </p>
+                        @if (revisionBodyHtml()) {
+                          <div
+                            class="prose prose-neutral mt-4 max-w-none post-preview-body"
+                            [class.image-layout-column]="layout === 'column'"
+                            [class.image-layout-inline]="layout === 'inline'"
+                            [innerHTML]="revisionBodyHtml()"
+                          ></div>
+                        } @else {
+                          <p class="mt-4 text-sm text-gray-500">No body in this snapshot.</p>
+                        }
+                      } @else {
+                        <p class="text-sm text-gray-500">Select a revision to preview.</p>
+                      }
+                    </div>
+                  </div>
+                }
+              </section>
+              }
+
+              <div class="flex flex-wrap items-center gap-2 border-t border-gray-200 pt-6">
+                @if (post.status === 'draft' || post.status === 'scheduled') {
+                  <button
+                    type="button"
+                    class="rounded-md border border-gray-300 px-3 py-2 text-sm text-gray-800 hover:bg-gray-50"
+                    (click)="askPublish(post)"
+                  >
+                    Publish
+                  </button>
+                  <button
+                    type="button"
+                    class="rounded-md border border-gray-300 px-3 py-2 text-sm text-gray-800 hover:bg-gray-50"
+                    (click)="askSchedule(post)"
+                  >
+                    {{ post.status === 'scheduled' ? 'Reschedule' : 'Schedule' }}
+                  </button>
+                }
+                @if (post.status === 'scheduled') {
+                  <button
+                    type="button"
+                    class="rounded-md border border-gray-300 px-3 py-2 text-sm text-gray-800 hover:bg-gray-50"
+                    (click)="unschedule(post)"
+                  >
+                    Unschedule
+                  </button>
+                }
+                @if (post.status === 'published') {
+                  <button
+                    type="button"
+                    class="rounded-md border border-gray-300 px-3 py-2 text-sm text-gray-800 hover:bg-gray-50"
+                    (click)="unpublish(post)"
+                  >
+                    Unpublish
+                  </button>
+                  <a
+                    class="rounded-md border border-gray-300 px-3 py-2 text-sm text-gray-800 hover:bg-gray-50"
+                    [routerLink]="['/', post.slug]"
+                    >View on blog</a
+                  >
+                }
+              </div>
+              <div class="pt-10">
+                <button
+                  type="button"
+                  class="rounded-md border border-red-200 px-3 py-2 text-sm text-red-700 hover:bg-red-50"
+                  (click)="askDelete(post)"
+                >
+                  Delete
+                </button>
+              </div>
+            </article>
+            <aside class="flex flex-col gap-2 lg:sticky lg:top-6">
+              <a
+                class="rounded-md border border-gray-300 px-3 py-2 text-center text-sm text-gray-800 hover:bg-gray-50"
+                [routerLink]="['/admin', post.id, 'edit']"
+                [queryParams]="parentsOf(post).length ? { untitled: 1 } : {}"
+                >Edit</a
+              >
+              <a
+                class="rounded-md border border-gray-300 px-3 py-2 text-center text-sm text-gray-800 hover:bg-gray-50"
+                [routerLink]="['/admin', post.id, 'add']"
+                >Add to post</a
+              >
+            </aside>
+          </div>
+        }
+      }
     </div>
 
     @if (toast()) {
@@ -347,73 +602,6 @@ import { RichTextEditorComponent } from './rich-text-editor.component';
           [class]="toastClass()"
         >
           {{ toast() }}
-        </div>
-      </div>
-    }
-
-    @if (editChoice(); as chosen) {
-      <div
-        class="fixed inset-0 z-[70] flex items-center justify-center bg-black/40 p-4"
-        (click)="closeEditChoice()"
-        role="presentation"
-      >
-        <div
-          class="w-full max-w-md rounded-lg border border-gray-200 bg-white shadow-xl"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="edit-choice-title"
-          (click)="$event.stopPropagation()"
-        >
-          <div class="border-b border-gray-200 px-5 py-4">
-            <h3 id="edit-choice-title" class="text-base font-medium text-gray-900">
-              {{ chosen.title }}
-            </h3>
-            <p class="mt-1 text-sm text-gray-600">Edit this post, or add another post onto the end of it.</p>
-          </div>
-          <div class="space-y-4 px-5 py-4">
-            <button
-              type="button"
-              class="w-full rounded-md bg-black px-4 py-2 text-sm text-white hover:bg-gray-800"
-              (click)="chooseEdit()"
-            >
-              Edit this post
-            </button>
-            <div class="space-y-2 border-t border-gray-200 pt-4">
-              <label class="grid gap-1 text-sm text-gray-600">
-                <span>Append a post</span>
-                <select
-                  class="rounded border px-3 py-2 text-sm text-gray-900"
-                  [(ngModel)]="appendPostId"
-                  name="appendPostId"
-                >
-                  <option value="">Choose a post…</option>
-                  @for (candidate of appendChoices(); track candidate.id) {
-                    <option [value]="candidate.id">{{ candidate.title }}</option>
-                  }
-                </select>
-              </label>
-              <p class="text-xs text-gray-500">
-                Its text is added to the end. The other post stays in the list. Save to keep the change.
-              </p>
-              <button
-                type="button"
-                class="w-full rounded-md border border-gray-300 bg-white px-4 py-2 text-sm text-gray-800 hover:bg-gray-50 disabled:opacity-40"
-                [disabled]="!appendPostId"
-                (click)="chooseAppend()"
-              >
-                Append to this post
-              </button>
-            </div>
-          </div>
-          <div class="flex justify-end px-5 pb-4">
-            <button
-              type="button"
-              class="rounded-md border border-gray-300 bg-white px-4 py-2 text-sm text-gray-700 hover:bg-gray-50"
-              (click)="closeEditChoice()"
-            >
-              Cancel
-            </button>
-          </div>
         </div>
       </div>
     }
@@ -479,121 +667,6 @@ import { RichTextEditorComponent } from './rich-text-editor.component';
       </div>
     }
 
-    @if (historyOpen()) {
-      <div
-        class="fixed inset-0 z-[65] flex items-start justify-center overflow-y-auto bg-black/40 p-4 sm:p-8"
-        (click)="closeHistory()"
-        role="presentation"
-      >
-        <div
-          class="my-6 w-full max-w-4xl rounded-lg border border-gray-200 bg-white shadow-xl"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="history-title"
-          (click)="$event.stopPropagation()"
-        >
-          <div class="flex items-center justify-between gap-3 border-b border-gray-200 px-4 py-3">
-            <div>
-              <h3 id="history-title" class="text-base font-medium text-gray-900">
-                History · {{ historyPost()?.title }}
-              </h3>
-              <p class="text-xs text-gray-500 mt-0.5">Past snapshots before each change</p>
-            </div>
-            <button
-              type="button"
-              class="rounded-md px-2 py-1 text-sm text-gray-600 hover:bg-gray-100"
-              (click)="closeHistory()"
-            >
-              Close
-            </button>
-          </div>
-
-          <div class="grid gap-0 md:grid-cols-[minmax(0,16rem)_1fr]">
-            <div class="border-b md:border-b-0 md:border-r border-gray-200 max-h-[70vh] overflow-y-auto">
-              @if (historyLoading()) {
-                <p class="p-4 text-sm text-gray-500">Loading…</p>
-              } @else if (!revisions().length) {
-                <p class="p-4 text-sm text-gray-500">
-                  No history yet. Edits and status changes will show up here.
-                </p>
-              } @else {
-                <ul class="divide-y">
-                  @for (rev of revisions(); track rev.revisionId) {
-                    <li>
-                      <button
-                        type="button"
-                        class="w-full text-left px-4 py-3 hover:bg-gray-50"
-                        [class.bg-sky-50]="selectedRevisionId() === rev.revisionId"
-                        (click)="selectRevision(rev)"
-                      >
-                        <div class="text-sm font-medium text-gray-900">
-                          {{ actionLabel(rev.action) }}
-                        </div>
-                        <div class="text-xs text-gray-500 mt-0.5">
-                          {{ rev.createdAt | date: 'medium' }}
-                        </div>
-                        @if (rev.editedBy) {
-                          <div class="text-xs text-gray-500">{{ rev.editedBy }}</div>
-                        }
-                        @if (rev.changedFields?.length) {
-                          <div class="text-[11px] text-gray-400 mt-1">
-                            {{ rev.changedFields.join(', ') }}
-                          </div>
-                        }
-                      </button>
-                    </li>
-                  }
-                </ul>
-              }
-            </div>
-
-            <div class="min-h-[16rem] max-h-[70vh] overflow-y-auto p-4 sm:p-6">
-              @if (revisionLoading()) {
-                <p class="text-sm text-gray-500">Loading revision…</p>
-              } @else if (selectedRevision(); as rev) {
-                <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
-                  <p class="text-sm text-gray-600">
-                    Snapshot from {{ rev.createdAt | date: 'medium' }}
-                  </p>
-                  <button
-                    type="button"
-                    class="rounded-md bg-amber-700 px-3 py-1.5 text-sm text-white hover:bg-amber-800"
-                    (click)="askRestore(rev)"
-                  >
-                    Restore this version
-                  </button>
-                </div>
-                <article class="space-y-4">
-                  <header class="space-y-1">
-                    <h4 class="text-2xl font-semibold tracking-tight">{{ rev.title }}</h4>
-                    <p class="text-sm text-gray-500">
-                      @if (rev.category) {
-                        {{ rev.category }} ·
-                      }
-                      {{ rev.eventDate | date: 'MMMM d, y' }}
-                      · {{ statusLabel(rev.status) }}
-                    </p>
-                  </header>
-                  @if (revisionBodyHtml()) {
-                    <div
-                      class="prose prose-neutral max-w-none post-preview-body"
-                      [class.image-layout-column]="layout === 'column'"
-                      [class.image-layout-inline]="layout === 'inline'"
-                      [innerHTML]="revisionBodyHtml()"
-                    ></div>
-                  } @else {
-                    <p class="text-sm text-gray-500">No body in this snapshot.</p>
-                  }
-                </article>
-              } @else {
-                <p class="text-sm text-gray-500">Select a revision to preview.</p>
-              }
-            </div>
-          </div>
-        </div>
-      </div>
-    }
-
     @if (previewOpen()) {
       <div
         class="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/40 p-4 sm:p-8"
@@ -622,11 +695,13 @@ import { RichTextEditorComponent } from './rich-text-editor.component';
 
           <article class="space-y-6 px-6 py-8 sm:px-10">
             <header class="space-y-2">
-              <h1 class="text-3xl font-semibold tracking-tight text-gray-900">
-                {{ previewTitle() || 'Untitled' }}
-              </h1>
+              @if (!omitSubject()) {
+                <h1 class="text-3xl font-semibold tracking-tight text-gray-900">
+                  {{ previewTitle() || 'Untitled' }}
+                </h1>
+              }
               <p class="text-sm text-gray-500">
-                @if (previewCategory()) {
+                @if (!omitSubject() && previewCategory()) {
                   {{ previewCategory() }} ·
                 }
                 {{ previewEventDate() | date: 'MMMM d, y' }}
@@ -654,32 +729,66 @@ import { RichTextEditorComponent } from './rich-text-editor.component';
   styles: [
     `
       :host ::ng-deep .post-preview-body.image-layout-column .blog-figure,
-      :host ::ng-deep .post-preview-body.image-layout-column figure {
+      :host ::ng-deep .blog-body.image-layout-column .blog-figure,
+      :host ::ng-deep .post-preview-body.image-layout-column figure,
+      :host ::ng-deep .blog-body.image-layout-column figure {
         display: block;
-        margin: 1.75rem auto;
+        margin: 0.25rem 0;
         max-width: 100%;
         text-align: center;
       }
       :host ::ng-deep .post-preview-body.image-layout-column .blog-figure img,
+      :host ::ng-deep .blog-body.image-layout-column .blog-figure img,
       :host ::ng-deep .post-preview-body.image-layout-column figure img,
-      :host ::ng-deep .post-preview-body.image-layout-column img {
+      :host ::ng-deep .blog-body.image-layout-column figure img,
+      :host ::ng-deep .post-preview-body.image-layout-column img,
+      :host ::ng-deep .blog-body.image-layout-column img {
         display: block;
         width: auto;
         max-width: 100%;
         height: auto;
-        margin-left: auto;
-        margin-right: auto;
+        margin: 0 auto;
         border-radius: 0.375rem;
       }
-      :host ::ng-deep .post-preview-body.image-layout-column figcaption {
-        margin-top: 0.6rem;
+      :host ::ng-deep .post-preview-body .blog-image-row,
+      :host ::ng-deep .blog-body .blog-image-row {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: flex-start;
+        margin: 0.25rem -0.125rem;
+      }
+      :host ::ng-deep .post-preview-body.image-layout-column .blog-image-row figure,
+      :host ::ng-deep .blog-body.image-layout-column .blog-image-row figure,
+      :host ::ng-deep .post-preview-body.image-layout-inline .blog-image-row figure,
+      :host ::ng-deep .blog-body.image-layout-inline .blog-image-row figure {
+        margin: 0 !important;
+        min-width: 0;
+        padding: 0 0.125rem;
+        box-sizing: border-box;
+      }
+      :host ::ng-deep .post-preview-body .blog-image-row > p,
+      :host ::ng-deep .blog-body .blog-image-row > p {
+        flex: 0 0 auto;
+        width: max-content;
+        max-width: 100%;
+        margin: 0.15rem 0.35rem;
+      }
+      :host ::ng-deep .post-preview-body .blog-image-row > p[data-side='before'],
+      :host ::ng-deep .blog-body .blog-image-row > p[data-side='before'] {
+        order: -1;
+      }
+      :host ::ng-deep .post-preview-body.image-layout-column figcaption,
+      :host ::ng-deep .blog-body.image-layout-column figcaption {
+        margin-top: 0.35rem;
         font-size: 0.9375rem;
         line-height: 1.45;
         color: #57606a;
         text-align: center;
       }
       :host ::ng-deep .post-preview-body.image-layout-inline .blog-figure,
-      :host ::ng-deep .post-preview-body.image-layout-inline figure {
+      :host ::ng-deep .blog-body.image-layout-inline .blog-figure,
+      :host ::ng-deep .post-preview-body.image-layout-inline figure,
+      :host ::ng-deep .blog-body.image-layout-inline figure {
         display: inline-block;
         margin: 0.5rem 1rem 0.5rem 0;
         max-width: 100%;
@@ -687,14 +796,18 @@ import { RichTextEditorComponent } from './rich-text-editor.component';
         text-align: left;
       }
       :host ::ng-deep .post-preview-body.image-layout-inline .blog-figure img,
+      :host ::ng-deep .blog-body.image-layout-inline .blog-figure img,
       :host ::ng-deep .post-preview-body.image-layout-inline figure img,
-      :host ::ng-deep .post-preview-body.image-layout-inline img {
+      :host ::ng-deep .blog-body.image-layout-inline figure img,
+      :host ::ng-deep .post-preview-body.image-layout-inline img,
+      :host ::ng-deep .blog-body.image-layout-inline img {
         display: block;
         max-width: 100%;
         height: auto;
         border-radius: 0.375rem;
       }
-      :host ::ng-deep .post-preview-body.image-layout-inline figcaption {
+      :host ::ng-deep .post-preview-body.image-layout-inline figcaption,
+      :host ::ng-deep .blog-body.image-layout-inline figcaption {
         margin-top: 0.4rem;
         font-size: 0.875rem;
         line-height: 1.4;
@@ -705,6 +818,8 @@ import { RichTextEditorComponent } from './rich-text-editor.component';
 })
 export class AdminComponent implements OnInit, OnDestroy {
   readonly auth = inject(AuthService);
+  private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
   private readonly api = inject(BlogApiService);
   private readonly sanitizer = inject(DomSanitizer);
   private readonly editor = viewChild(RichTextEditorComponent);
@@ -713,6 +828,9 @@ export class AdminComponent implements OnInit, OnDestroy {
   readonly siteHomeUrl = environment.siteHomeUrl;
   readonly siteHomeLabel = environment.siteHomeLabel || 'Home';
 
+  readonly editorMode = signal<'list' | 'new' | 'edit' | 'add' | 'view'>('list');
+  readonly viewing = signal<BlogPost | null>(null);
+  readonly viewingHtml = signal<SafeHtml | ''>('');
   readonly posts = signal<BlogPost[]>([]);
   readonly loading = signal(true);
   readonly saving = signal(false);
@@ -720,6 +838,16 @@ export class AdminComponent implements OnInit, OnDestroy {
   readonly editingId = signal<string | null>(null);
   readonly editingTitle = signal('');
   readonly addingTo = signal<BlogPost | null>(null);
+  readonly movingChildren = signal(false);
+  readonly contentSort = signal<ReadingSort>('latest');
+  readonly postGroups = computed(() => {
+    const nested = new Set(this.posts().flatMap((post) => post.childIds || []));
+    const top = this.posts().filter((post) => !nested.has(post.id));
+    return {
+      posts: top.filter((post) => post.status !== 'scheduled'),
+      scheduled: top.filter((post) => post.status === 'scheduled')
+    };
+  });
   readonly scheduleLocal = signal('');
   readonly confirmModal = signal<{
     kind: 'publish' | 'schedule' | 'delete' | 'restore';
@@ -737,13 +865,6 @@ export class AdminComponent implements OnInit, OnDestroy {
   readonly previewEventDate = signal('');
   readonly previewCategory = signal<string | null>(null);
   readonly previewBody = signal<SafeHtml | string>('');
-  readonly editChoice = signal<BlogPost | null>(null);
-  readonly appendChoices = computed(() => {
-    const current = this.editChoice();
-    return this.posts()
-      .filter((post) => post.id !== current?.id)
-      .sort((a, b) => (a.createdAt || a.eventDate).localeCompare(b.createdAt || b.eventDate));
-  });
   readonly categoryChoices = computed(() =>
     categoryLabelList([
       ...(environment.categories ?? []),
@@ -752,6 +873,7 @@ export class AdminComponent implements OnInit, OnDestroy {
   );
 
   readonly historyOpen = signal(false);
+  readonly historyAvailable = signal(false);
   readonly historyPost = signal<BlogPost | null>(null);
   readonly historyLoading = signal(false);
   readonly revisions = signal<BlogRevisionSummary[]>([]);
@@ -761,19 +883,46 @@ export class AdminComponent implements OnInit, OnDestroy {
   readonly revisionBodyHtml = signal<SafeHtml | string>('');
 
   private toastTimer: ReturnType<typeof setTimeout> | null = null;
+  private routeSub: Subscription | null = null;
 
   title = '';
   eventDate = new Date().toISOString().slice(0, 10);
   category = '';
   bodyHtml = '';
-  appendPostId = '';
 
   ngOnInit(): void {
-    this.reload();
+    this.routeSub = this.route.paramMap.subscribe(() => this.openFromRoute());
   }
 
   ngOnDestroy(): void {
+    this.routeSub?.unsubscribe();
     if (this.toastTimer) clearTimeout(this.toastTimer);
+  }
+
+  private openFromRoute(): void {
+    const mode = this.route.snapshot.data['editor'] as 'new' | 'edit' | 'add' | 'view' | undefined;
+    const id = this.route.snapshot.paramMap.get('id');
+    this.closeHistory();
+    this.contentSort.set('latest');
+    if (mode === 'new') {
+      this.editorMode.set('new');
+      this.viewing.set(null);
+    } else if (mode === 'edit' && id) {
+      this.editorMode.set('edit');
+      this.viewing.set(null);
+      this.startEdit(id);
+    } else if (mode === 'add' && id) {
+      this.editorMode.set('add');
+      this.viewing.set(null);
+      this.startAddTo(id);
+    } else if (mode === 'view' && id) {
+      this.editorMode.set('view');
+      this.loadView(id);
+    } else {
+      this.editorMode.set('list');
+      this.viewing.set(null);
+    }
+    this.reload();
   }
 
   reload(): void {
@@ -781,6 +930,14 @@ export class AdminComponent implements OnInit, OnDestroy {
     this.api.adminList().subscribe({
       next: (res) => {
         this.posts.set(res.posts);
+        const current = this.viewing();
+        if (current) {
+          const fresh = res.posts.find((post) => post.id === current.id);
+          if (fresh) {
+            this.viewing.set(fresh);
+            this.viewingHtml.set(this.visibleHtml(this.htmlFromBody(fresh.body)));
+          }
+        }
         this.loading.set(false);
       },
       error: (err) => {
@@ -803,54 +960,35 @@ export class AdminComponent implements OnInit, OnDestroy {
     this.previewOpen.set(false);
   }
 
-  openEditChoice(post: BlogPost): void {
-    this.appendPostId = '';
-    this.editChoice.set(post);
-  }
-
-  closeEditChoice(): void {
-    this.editChoice.set(null);
-  }
-
-  chooseEdit(): void {
-    const post = this.editChoice();
-    if (!post) return;
-    this.editChoice.set(null);
-    this.startEdit(post);
-  }
-
-  chooseAppend(): void {
-    const post = this.editChoice();
-    const other = this.posts().find((item) => item.id === this.appendPostId);
-    if (!post || !other) {
-      this.flash('Choose a post to append', true);
-      return;
-    }
-    this.editChoice.set(null);
-    this.startEdit(post, other);
-  }
-
-  startAddTo(post: BlogPost): void {
+  startAddTo(id: string): void {
     this.editingId.set(null);
     this.editingTitle.set('');
-    this.addingTo.set(post);
-    this.title = '';
-    this.eventDate = new Date().toISOString().slice(0, 10);
-    this.category = post.category || '';
-    this.bodyHtml = '';
-    queueMicrotask(() => {
-      this.editor()?.setHtml('');
-      document.getElementById('post-editor')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    this.loadingEdit.set(true);
+    this.api.adminGet(id).subscribe({
+      next: (res) => {
+        const post = res.post;
+        this.addingTo.set(post);
+        this.title = '';
+        this.eventDate = new Date().toISOString().slice(0, 10);
+        this.category = '';
+        this.bodyHtml = '';
+        this.loadingEdit.set(false);
+        queueMicrotask(() => this.editor()?.setHtml(''));
+      },
+      error: (err) => {
+        this.loadingEdit.set(false);
+        this.flash(`Could not load post: ${err?.error?.error || err.message}`, true);
+      }
     });
   }
 
-  startEdit(post: BlogPost, append?: BlogPost): void {
+  startEdit(id: string): void {
     this.addingTo.set(null);
     this.loadingEdit.set(true);
-    this.api.adminGet(post.id).subscribe({
+    this.api.adminGet(id).subscribe({
       next: (res) => {
         const p = res.post;
-        const html = append ? this.joinHtml(this.htmlFromBody(p.body), this.sectionHtml(append)) : this.htmlFromBody(p.body);
+        const html = this.htmlFromBody(p.body);
         this.editingId.set(p.id);
         this.editingTitle.set(p.title);
         this.title = p.title;
@@ -858,13 +996,7 @@ export class AdminComponent implements OnInit, OnDestroy {
         this.category = p.category || '';
         this.bodyHtml = html;
         this.loadingEdit.set(false);
-        queueMicrotask(() => {
-          this.editor()?.setHtml(html);
-          document.getElementById('post-editor')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-        });
-        if (append) {
-          this.flash(`Added “${append.title}” to the end. Save to keep it.`);
-        }
+        queueMicrotask(() => this.editor()?.setHtml(html));
       },
       error: (err) => {
         this.loadingEdit.set(false);
@@ -874,36 +1006,39 @@ export class AdminComponent implements OnInit, OnDestroy {
   }
 
   cancelEdit(): void {
-    this.editingId.set(null);
-    this.editingTitle.set('');
-    this.addingTo.set(null);
-    this.title = '';
-    this.eventDate = new Date().toISOString().slice(0, 10);
-    this.category = '';
-    this.bodyHtml = '';
-    this.editor()?.setHtml('');
+    void this.router.navigate(['/admin']);
+  }
+
+  omitSubject(): boolean {
+    if (this.addingTo() || this.route.snapshot.queryParamMap.get('untitled') === '1') return true;
+    const id = this.editingId();
+    return !!id && this.parentsOf({ id } as BlogPost).length > 0;
   }
 
   savePost(): void {
-    if (!this.title.trim()) {
+    const html = this.bodyHtml.trim();
+    const childPost = this.omitSubject();
+    if (!childPost && !this.title.trim()) {
       this.flash('Subject is required', true);
       return;
     }
-    const invalidCategory = categoryError(this.category);
-    if (invalidCategory) {
-      this.flash(invalidCategory, true);
-      return;
+    if (!childPost) {
+      const invalidCategory = categoryError(this.category);
+      if (invalidCategory) {
+        this.flash(invalidCategory, true);
+        return;
+      }
     }
-    const html = this.bodyHtml.trim();
     if (!this.hasBody(html)) {
       this.flash('Write a paragraph before saving', true);
       return;
     }
 
     const payload = {
-      title: this.title.trim(),
+      title: childPost ? this.childLabelFromHtml(html) : this.title.trim(),
+      ...(childPost && !this.editingId() ? { slug: `child-${Date.now()}` } : {}),
       eventDate: this.eventDate,
-      category: normalizeCategory(this.category),
+      category: childPost ? null : normalizeCategory(this.category),
       excerpt: this.excerptFromHtml(html),
       body: { format: 'html', html }
     };
@@ -917,21 +1052,22 @@ export class AdminComponent implements OnInit, OnDestroy {
         next: (created) => {
           this.api.adminGet(parent.id).subscribe({
             next: (res) => {
-              const html = this.joinHtml(
-                this.htmlFromBody(res.post.body),
-                this.sectionHtml(created.post)
-              );
+              const manual = res.post.childOrder === 'manual';
+              const childIds = [...(res.post.childIds || [])];
+              if (!childIds.includes(created.post.id)) {
+                if (manual) childIds.unshift(created.post.id);
+                else childIds.push(created.post.id);
+              }
               this.api
                 .updatePost(parent.id, {
-                  excerpt: this.excerptFromHtml(html) || res.post.excerpt,
-                  body: { format: 'html', html }
+                  childIds,
+                  childOrder: manual ? 'manual' : 'created'
                 })
                 .subscribe({
                   next: () => {
                     this.saving.set(false);
-                    this.flash(`Added “${created.post.title}” to “${parent.title}”.`);
-                    this.cancelEdit();
-                    this.reload();
+                    this.flash(`Added a post under “${parent.title}”.`);
+                    void this.router.navigate(['/admin', parent.id]);
                   },
                   error: (err) => {
                     this.saving.set(false);
@@ -968,8 +1104,7 @@ export class AdminComponent implements OnInit, OnDestroy {
         next: () => {
           this.saving.set(false);
           this.flash('Changes saved');
-          this.cancelEdit();
-          this.reload();
+          void this.router.navigate(['/admin', id]);
         },
         error: (err) => {
           this.saving.set(false);
@@ -993,6 +1128,129 @@ export class AdminComponent implements OnInit, OnDestroy {
         this.flash(`Save failed: ${err?.error?.error || err.message}`, true);
       }
     });
+  }
+
+  private childLabelFromHtml(html: string): string {
+    const heading = html.match(/<h[1-6][^>]*>([\s\S]*?)<\/h[1-6]>/i);
+    const raw = heading?.[1] || html.replace(/<[^>]+>/g, ' ');
+    const text = raw
+      .replace(/&nbsp;/gi, ' ')
+      .replace(/&amp;/gi, '&')
+      .replace(/&lt;/gi, '<')
+      .replace(/&gt;/gi, '>')
+      .replace(/\s+/g, ' ')
+      .trim();
+    return text.slice(0, 120) || this.eventDate || 'Post';
+  }
+
+  parentsOf(post: BlogPost | null): BlogPost[] {
+    if (!post) return [];
+    return this.posts().filter((item) => (item.childIds || []).includes(post.id));
+  }
+
+  setContentSort(value: string): void {
+    this.contentSort.set(value === 'oldest' || value === 'arranged' ? value : 'latest');
+  }
+
+  childrenOf(post: BlogPost): BlogPost[] {
+    const byId = new Map(this.posts().map((item) => [item.id, item]));
+    const ids = post.childIds || [];
+    const members = ids.map((id) => byId.get(id)).filter((item): item is BlogPost => !!item);
+    if (post.childOrder === 'manual') return members;
+    return orderChildrenLatestFirst(ids, members);
+  }
+
+  /** Parent text and child posts. Latest and oldest sort the parent in by event date. */
+  readingPieces(post: BlogPost): ReadingPiece[] {
+    const children = this.childrenOf(post);
+    if (!children.length) return [];
+    const html = this.viewing()?.id === post.id ? this.viewingHtml() : '';
+    const self: ReadingPiece | null = html
+      ? { kind: 'self', key: 'self', eventDate: post.eventDate, createdAt: post.createdAt || '', html }
+      : null;
+    const childPieces = children.map((child, childIndex) => ({
+      kind: 'child' as const,
+      key: child.id,
+      id: child.id,
+      eventDate: child.eventDate,
+      createdAt: child.createdAt || '',
+      child,
+      childIndex
+    }));
+    if (!self) return this.contentSort() === 'latest' || this.contentSort() === 'oldest'
+      ? [...childPieces].sort((a, b) => compareReadingOrder(a, b, this.contentSort() === 'latest', post.childIds || []))
+      : childPieces;
+    if (this.contentSort() === 'arranged') {
+      const newer = childPieces.filter((piece) => compareReadingOrder(piece, post, true) < 0);
+      const older = childPieces.filter((piece) => compareReadingOrder(piece, post, true) >= 0);
+      return [...newer, self, ...older];
+    }
+    const latest = this.contentSort() === 'latest';
+    return [self, ...childPieces].sort((a, b) => compareReadingOrder(a, b, latest, post.childIds || []));
+  }
+
+  childLabel(count: number): string {
+    return count === 1 ? '1 child post' : `${count} child posts`;
+  }
+
+  moveChild(post: BlogPost, index: number, delta: -1 | 1): void {
+    const ordered = this.childrenOf(post);
+    const next = index + delta;
+    if (next < 0 || next >= ordered.length || this.movingChildren()) return;
+    const ids = ordered.map((child) => child.id);
+    const [moved] = ids.splice(index, 1);
+    ids.splice(next, 0, moved);
+    this.movingChildren.set(true);
+    this.api.updatePost(post.id, { childIds: ids, childOrder: 'manual' }).subscribe({
+      next: (res) => {
+        this.movingChildren.set(false);
+        const updated = { ...res.post };
+        this.posts.update((list) => list.map((item) => (item.id === updated.id ? updated : item)));
+        if (this.viewing()?.id === updated.id) this.viewing.set(updated);
+      },
+      error: (err) => {
+        this.movingChildren.set(false);
+        this.flash(`Could not reorder posts: ${err?.error?.error || err.message}`, true);
+      }
+    });
+  }
+
+  loadView(id: string): void {
+    this.loadingEdit.set(true);
+    this.historyAvailable.set(false);
+    this.api.adminGet(id).subscribe({
+      next: (res) => {
+        this.viewing.set(res.post);
+        this.viewingHtml.set(this.visibleHtml(this.htmlFromBody(res.post.body)));
+        this.closeHistory();
+        this.loadingEdit.set(false);
+        this.loadHistoryAvailability(id);
+      },
+      error: (err) => {
+        this.loadingEdit.set(false);
+        this.flash(`Could not load post: ${err?.error?.error || err.message}`, true);
+      }
+    });
+  }
+
+  bodyOf(post: BlogPost): SafeHtml | '' {
+    return this.visibleHtml(this.htmlFromBody(post.body));
+  }
+
+  private loadHistoryAvailability(id: string): void {
+    this.api.listRevisions(id).subscribe({
+      next: (res) => {
+        if (this.viewing()?.id === id) this.historyAvailable.set(res.revisions.length > 0);
+      }
+    });
+  }
+
+  toggleHistory(post: BlogPost): void {
+    if (this.historyOpen() && this.historyPost()?.id === post.id) {
+      this.historyOpen.set(false);
+      return;
+    }
+    this.openHistory(post);
   }
 
   openHistory(post: BlogPost): void {
@@ -1084,9 +1342,9 @@ export class AdminComponent implements OnInit, OnDestroy {
     this.confirmModal.set({
       kind: 'publish',
       post,
-      title: 'Publish now?',
+      title: 'Publish?',
       message: `Publish “${post.title}” immediately?`,
-      confirmLabel: 'Publish now'
+      confirmLabel: 'Publish'
     });
   }
 
@@ -1196,7 +1454,7 @@ export class AdminComponent implements OnInit, OnDestroy {
       next: () => {
         this.confirmBusy.set(false);
         this.confirmModal.set(null);
-        if (this.editingId() === modal.post.id) {
+        if (this.editingId() === modal.post.id || this.viewing()?.id === modal.post.id) {
           this.cancelEdit();
         }
         if (this.historyPost()?.id === modal.post.id) {
@@ -1255,23 +1513,6 @@ export class AdminComponent implements OnInit, OnDestroy {
     return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
   }
 
-  private joinHtml(current: string, addition: string): string {
-    if (!this.hasBody(current)) return addition;
-    return `${current.trim()}${addition}`;
-  }
-
-  private sectionHtml(post: BlogPost): string {
-    const body = this.htmlFromBody(post.body).trim();
-    const when = post.eventDate
-      ? new Date(`${post.eventDate}T00:00:00`).toLocaleDateString(undefined, {
-          month: 'long',
-          day: 'numeric',
-          year: 'numeric'
-        })
-      : '';
-    return `<h2>${escapeHtml(post.title)}</h2>${when ? `<p>${escapeHtml(when)}</p>` : ''}${body}`;
-  }
-
   private hasBody(html: string): boolean {
     const text = html.replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').trim();
     return text.length > 0 || /<img\b/i.test(html);
@@ -1299,12 +1540,4 @@ export class AdminComponent implements OnInit, OnDestroy {
     if (this.toastTimer) clearTimeout(this.toastTimer);
     this.toastTimer = setTimeout(() => this.toast.set(null), 3200);
   }
-}
-
-function escapeHtml(text: string): string {
-  return text
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
 }

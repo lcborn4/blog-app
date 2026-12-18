@@ -1,7 +1,111 @@
-import type { BlogPost } from './blog.types';
+import type { BlogImage, BlogPost } from './blog.types';
+
+function photo(seed: string, width: number, height: number): string {
+  return `https://picsum.photos/seed/${seed}/${width}/${height}`;
+}
+
+function figure(src: string, alt: string, width: string, caption?: string): string {
+  const cap = caption ? `<figcaption>${caption}</figcaption>` : '';
+  return `<figure class="blog-figure" data-width="${width}" style="width: ${width}; max-width: 100%;"><img class="blog-image" src="${src}" alt="${alt}" style="width: 100%; height: auto; max-width: 100%;">${cap}</figure>`;
+}
+
+function imageRow(figures: string[]): string {
+  return `<div class="blog-image-row">${figures.join('')}</div>`;
+}
+
+function listed(items: Array<{ src: string; alt: string; caption?: string }>): BlogImage[] {
+  return items.map((item) => ({ url: item.src, alt: item.alt, caption: item.caption }));
+}
 
 /** Sample posts for local demo mode and README captures. */
 export const EXAMPLE_POSTS: BlogPost[] = [
+  {
+    id: 'demo-two-across',
+    slug: 'two-across',
+    title: 'Two across',
+    excerpt: 'Two half-width photos on one line.',
+    body: {
+      format: 'html',
+      html: `
+        <p>Each photo takes half the line, with a caption under it.</p>
+        ${imageRow([
+          figure(photo('quay', 1400, 900), 'Morning along the quay', '50%', 'Morning along the quay'),
+          figure(photo('station', 1400, 900), 'The street behind the station', '50%', 'The street behind the station')
+        ])}
+      `
+    },
+    status: 'published',
+    eventDate: '2026-12-17',
+    publishedAt: '2026-12-17T15:00:00.000Z',
+    updatedAt: '2026-12-17T15:00:00.000Z',
+    createdAt: '2026-12-17T15:00:00.000Z',
+    coverImage: null,
+    images: listed([
+      { src: photo('quay', 1400, 900), alt: 'Morning along the quay', caption: 'Morning along the quay' },
+      { src: photo('station', 1400, 900), alt: 'The street behind the station', caption: 'The street behind the station' }
+    ]),
+    category: 'Daily'
+  },
+  {
+    id: 'demo-three-across',
+    slug: 'three-across',
+    title: 'Three across',
+    excerpt: 'Three photos sharing one line, without captions.',
+    body: {
+      format: 'html',
+      html: `
+        <p>Three photos, each a third of the line. No captions, so the row stays tight.</p>
+        ${imageRow([
+          figure(photo('bridge', 900, 900), 'Bridge', '33%'),
+          figure(photo('market', 900, 900), 'Market', '33%'),
+          figure(photo('roof', 900, 900), 'Rooftops', '33%')
+        ])}
+      `
+    },
+    status: 'published',
+    eventDate: '2026-12-16',
+    publishedAt: '2026-12-16T15:00:00.000Z',
+    updatedAt: '2026-12-16T15:00:00.000Z',
+    createdAt: '2026-12-16T15:00:00.000Z',
+    coverImage: null,
+    images: listed([
+      { src: photo('bridge', 900, 900), alt: 'Bridge' },
+      { src: photo('market', 900, 900), alt: 'Market' },
+      { src: photo('roof', 900, 900), alt: 'Rooftops' }
+    ]),
+    category: 'Daily'
+  },
+  {
+    id: 'demo-mixed-sizes',
+    slug: 'mixed-sizes',
+    title: 'Mixed sizes',
+    excerpt: 'A small photo, a full-width photo, then a wide one beside a narrow one.',
+    body: {
+      format: 'html',
+      html: `
+        <p>A small photo, then a full-width one, then a wide photo beside a narrow one.</p>
+        ${figure(photo('cafe', 800, 1100), 'Cafe window', '33%', 'Small')}
+        ${figure(photo('river', 1600, 900), 'River at dusk', '100%', 'Full width')}
+        ${imageRow([
+          figure(photo('night', 1400, 800), 'Night street', '66%', 'Wide'),
+          figure(photo('lane', 800, 1100), 'Narrow lane', '33%', 'Narrow')
+        ])}
+      `
+    },
+    status: 'published',
+    eventDate: '2026-12-15',
+    publishedAt: '2026-12-15T15:00:00.000Z',
+    updatedAt: '2026-12-15T15:00:00.000Z',
+    createdAt: '2026-12-15T15:00:00.000Z',
+    coverImage: null,
+    images: listed([
+      { src: photo('cafe', 800, 1100), alt: 'Cafe window', caption: 'Small' },
+      { src: photo('river', 1600, 900), alt: 'River at dusk', caption: 'Full width' },
+      { src: photo('night', 1400, 800), alt: 'Night street', caption: 'Wide' },
+      { src: photo('lane', 800, 1100), alt: 'Narrow lane', caption: 'Narrow' }
+    ]),
+    category: 'Daily'
+  },
   {
     id: 'demo-1',
     slug: 'hello-from-demo-mode',
