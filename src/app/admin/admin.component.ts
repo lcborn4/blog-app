@@ -23,12 +23,14 @@ import {
 import { environment } from '../../environments/environment';
 import { imageLayout } from '../blog/blog-config';
 import { categoryError, categoryLabelList, normalizeCategory } from '../blog/category';
-import { compareReadingOrder, orderChildrenLatestFirst, type ReadingSort } from '../blog/child-order';
+import { clampParentIndex, compareReadingOrder, orderChildrenLatestFirst, placeParent, readingSortOptions, type ReadingSort } from '../blog/child-order';
+import { SelectMenuComponent } from '../select-menu.component';
+import { AdminSettingsService } from './admin-settings.service';
 import { RichTextEditorComponent } from './rich-text-editor.component';
 import { Subscription } from 'rxjs';
 
 type ReadingPiece =
-  | { kind: 'self'; key: 'self'; eventDate: string; createdAt: string; html: SafeHtml | '' }
+  | { kind: 'self'; key: 'self'; eventDate: string; createdAt: string; html: SafeHtml | ''; readingIndex: number }
   | {
       kind: 'child';
       key: string;
@@ -37,12 +39,13 @@ type ReadingPiece =
       createdAt: string;
       child: BlogPost;
       childIndex: number;
+      readingIndex: number;
     };
 
 @Component({
   standalone: true,
   selector: 'app-admin',
-  imports: [FormsModule, RouterLink, DatePipe, NgTemplateOutlet, RichTextEditorComponent],
+  imports: [FormsModule, RouterLink, DatePipe, NgTemplateOutlet, RichTextEditorComponent, SelectMenuComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="max-w-6xl mx-auto px-4 py-10 space-y-10">
@@ -71,12 +74,40 @@ type ReadingPiece =
           @if (siteHomeUrl) {
             <a [href]="siteHomeUrl" class="text-sm text-gray-600 hover:text-black">{{ siteHomeLabel }}</a>
           }
+          <a routerLink="/admin/settings" class="text-sm text-gray-600 hover:text-black">Settings</a>
           <a routerLink="/" class="text-sm text-gray-600 hover:text-black">View blog</a>
           <button type="button" class="text-sm text-gray-600 hover:text-black" (click)="auth.logout()">
             Sign out
           </button>
         </div>
       </div>
+
+      @if (editorMode() === 'settings') {
+        <section class="space-y-4 border-t pt-8">
+          <h2 class="text-xl font-medium">Settings</h2>
+          <div class="flex flex-col gap-3 rounded-md border border-gray-200 px-4 py-4 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <p class="text-sm font-medium text-gray-900">Always auto publish</p>
+              <p class="mt-0.5 text-sm text-gray-600">
+                New child posts are published when you save them.
+              </p>
+            </div>
+            <button
+              type="button"
+              class="shrink-0 rounded-md border px-4 py-2 text-sm"
+              [class]="
+                settings.autoPublish()
+                  ? 'border-sky-700 bg-sky-800 text-white hover:bg-sky-900'
+                  : 'border-gray-300 bg-white text-gray-800 hover:bg-gray-50'
+              "
+              [attr.aria-pressed]="settings.autoPublish()"
+              (click)="toggleAutoPublish()"
+            >
+              {{ settings.autoPublish() ? 'On' : 'Off' }}
+            </button>
+          </div>
+        </section>
+      }
 
       @if (editorMode() === 'new' || editorMode() === 'edit' || editorMode() === 'add') {
       <section
@@ -216,7 +247,7 @@ type ReadingPiece =
               } @else if (editingId()) {
                 Save changes
               } @else if (addingTo()) {
-                Add child post
+                {{ settings.autoPublish() ? 'Add and publish' : 'Add child post' }}
               } @else {
                 Save new draft
               }
@@ -316,15 +347,11 @@ type ReadingPiece =
                   @if (childrenOf(post).length) {
                     <label class="flex items-center gap-2 text-sm text-gray-600">
                       <span>Sort</span>
-                      <select
-                        class="rounded-md border border-gray-300 bg-white px-2.5 py-1.5 text-sm text-gray-900"
+                      <app-select-menu
+                        [options]="readingSortOptions"
                         [value]="contentSort()"
-                        (change)="setContentSort($any($event.target).value)"
-                      >
-                        <option value="latest">Latest first</option>
-                        <option value="oldest">Oldest first</option>
-                        <option value="arranged">Arranged</option>
-                      </select>
+                        (valueChange)="setContentSort($event)"
+                      />
                     </label>
                   }
                 </div>
@@ -359,28 +386,55 @@ type ReadingPiece =
               @for (piece of childrenOf(post).length ? readingPieces(post) : []; track piece.key; let first = $first) {
                 @if (piece.kind === 'self') {
                   <section
-                    class="space-y-3"
+                    class="border-gray-200"
                     [class.border-t]="!first"
-                    [class.border-gray-200]="!first"
                     [class.pt-6]="!first"
-                    [class.rounded-md]="post.status === 'draft'"
-                    [class.bg-amber-50]="post.status === 'draft'"
-                    [class.px-4]="post.status === 'draft'"
-                    [class.py-3]="post.status === 'draft'"
                   >
-                    <p class="text-sm" [class.text-gray-500]="post.status !== 'draft'" [class.text-amber-900]="post.status === 'draft'">
-                      @if (post.status === 'draft') {
-                        <span class="font-medium text-amber-800">Draft</span>
-                        <span> · </span>
+                    <div class="flex items-start justify-between gap-3">
+                      <div
+                        class="min-w-0 flex-1 space-y-3 rounded-md border-l-4 border-gray-900 bg-gray-50 px-4 py-3"
+                        [class.border-amber-700]="post.status === 'draft'"
+                        [class.bg-amber-50]="post.status === 'draft'"
+                      >
+                        <p class="text-sm" [class.text-gray-600]="post.status !== 'draft'" [class.text-amber-900]="post.status === 'draft'">
+                          <span class="font-medium text-gray-900" [class.text-amber-900]="post.status === 'draft'">Parent post</span>
+                          <span> · </span>
+                          <span [class.font-medium]="post.status === 'draft'" [class.text-amber-800]="post.status === 'draft'">{{
+                            statusLabel(post.status)
+                          }}</span>
+                          <span> · </span>
+                          {{ post.eventDate | date: 'MMMM d, y' }}
+                        </p>
+                        <div
+                          class="prose prose-neutral max-w-none blog-body"
+                          [class.image-layout-column]="layout === 'column'"
+                          [class.image-layout-inline]="layout === 'inline'"
+                          [innerHTML]="piece.html"
+                        ></div>
+                      </div>
+                      @if (contentSort() === 'arranged' && storedChildren(post).length) {
+                        <div class="flex shrink-0 flex-col gap-2">
+                          <div class="flex flex-wrap gap-2">
+                            <button
+                              type="button"
+                              class="rounded-md border border-gray-300 px-3 py-1.5 text-sm text-gray-800 hover:bg-gray-50 disabled:opacity-40"
+                              [disabled]="piece.readingIndex === 0 || movingChildren()"
+                              (click)="movePiece(post, piece.readingIndex, -1)"
+                            >
+                              Up
+                            </button>
+                            <button
+                              type="button"
+                              class="rounded-md border border-gray-300 px-3 py-1.5 text-sm text-gray-800 hover:bg-gray-50 disabled:opacity-40"
+                              [disabled]="piece.readingIndex === readingPieces(post).length - 1 || movingChildren()"
+                              (click)="movePiece(post, piece.readingIndex, 1)"
+                            >
+                              Down
+                            </button>
+                          </div>
+                        </div>
                       }
-                      {{ post.eventDate | date: 'MMMM d, y' }}
-                    </p>
-                    <div
-                      class="prose prose-neutral max-w-none blog-body"
-                      [class.image-layout-column]="layout === 'column'"
-                      [class.image-layout-inline]="layout === 'inline'"
-                      [innerHTML]="piece.html"
-                    ></div>
+                    </div>
                   </section>
                 } @else {
                   <section
@@ -399,6 +453,8 @@ type ReadingPiece =
                           class="text-sm text-gray-500"
                           [class.text-amber-900]="piece.child.status === 'draft'"
                         >
+                          <span class="font-medium text-gray-700" [class.text-amber-900]="piece.child.status === 'draft'">Child post</span>
+                          ·
                           <span [class.font-medium]="piece.child.status === 'draft'" [class.text-amber-800]="piece.child.status === 'draft'">{{
                             statusLabel(piece.child.status)
                           }}</span>
@@ -416,26 +472,36 @@ type ReadingPiece =
                           ></div>
                         }
                       </a>
-                      @if (contentSort() === 'arranged' && childrenOf(post).length > 1) {
-                        <div class="flex flex-wrap gap-2">
-                          <button
-                            type="button"
-                            class="rounded-md border border-gray-300 px-3 py-1.5 text-sm text-gray-800 hover:bg-gray-50 disabled:opacity-40"
-                            [disabled]="piece.childIndex === 0 || movingChildren()"
-                            (click)="moveChild(post, piece.childIndex, -1)"
-                          >
-                            Up
-                          </button>
-                          <button
-                            type="button"
-                            class="rounded-md border border-gray-300 px-3 py-1.5 text-sm text-gray-800 hover:bg-gray-50 disabled:opacity-40"
-                            [disabled]="piece.childIndex === childrenOf(post).length - 1 || movingChildren()"
-                            (click)="moveChild(post, piece.childIndex, 1)"
-                          >
-                            Down
-                          </button>
-                        </div>
-                      }
+                      <div class="flex shrink-0 flex-col gap-2">
+                        @if (contentSort() === 'arranged' && storedChildren(post).length) {
+                          <div class="flex flex-wrap gap-2">
+                            <button
+                              type="button"
+                              class="rounded-md border border-gray-300 px-3 py-1.5 text-sm text-gray-800 hover:bg-gray-50 disabled:opacity-40"
+                              [disabled]="piece.readingIndex === 0 || movingChildren()"
+                              (click)="movePiece(post, piece.readingIndex, -1)"
+                            >
+                              Up
+                            </button>
+                            <button
+                              type="button"
+                              class="rounded-md border border-gray-300 px-3 py-1.5 text-sm text-gray-800 hover:bg-gray-50 disabled:opacity-40"
+                              [disabled]="piece.readingIndex === readingPieces(post).length - 1 || movingChildren()"
+                              (click)="movePiece(post, piece.readingIndex, 1)"
+                            >
+                              Down
+                            </button>
+                          </div>
+                        }
+                        <button
+                          type="button"
+                          class="rounded-md border border-gray-300 px-3 py-1.5 text-sm text-gray-800 hover:bg-gray-50 disabled:opacity-40"
+                          [disabled]="movingChildren()"
+                          (click)="askMakeParent(post, piece.child)"
+                        >
+                          Make parent
+                        </button>
+                      </div>
                     </div>
                   </section>
                 }
@@ -830,7 +896,8 @@ export class AdminComponent implements OnInit, OnDestroy {
   readonly siteHomeUrl = environment.siteHomeUrl;
   readonly siteHomeLabel = environment.siteHomeLabel || 'Home';
 
-  readonly editorMode = signal<'list' | 'new' | 'edit' | 'add' | 'view'>('list');
+  readonly editorMode = signal<'list' | 'new' | 'edit' | 'add' | 'view' | 'settings'>('list');
+  readonly settings = inject(AdminSettingsService);
   readonly viewing = signal<BlogPost | null>(null);
   readonly viewingHtml = signal<SafeHtml | ''>('');
   readonly posts = signal<BlogPost[]>([]);
@@ -841,6 +908,7 @@ export class AdminComponent implements OnInit, OnDestroy {
   readonly editingTitle = signal('');
   readonly addingTo = signal<BlogPost | null>(null);
   readonly movingChildren = signal(false);
+  readonly readingSortOptions = readingSortOptions;
   readonly contentSort = signal<ReadingSort>('latest');
   readonly postGroups = computed(() => {
     const nested = new Set(this.posts().flatMap((post) => post.childIds || []));
@@ -852,8 +920,9 @@ export class AdminComponent implements OnInit, OnDestroy {
   });
   readonly scheduleLocal = signal('');
   readonly confirmModal = signal<{
-    kind: 'publish' | 'schedule' | 'delete' | 'restore';
+    kind: 'publish' | 'schedule' | 'delete' | 'restore' | 'parent';
     post: BlogPost;
+    parent?: BlogPost;
     title: string;
     message: string;
     confirmLabel: string;
@@ -902,11 +971,20 @@ export class AdminComponent implements OnInit, OnDestroy {
   }
 
   private openFromRoute(): void {
-    const mode = this.route.snapshot.data['editor'] as 'new' | 'edit' | 'add' | 'view' | undefined;
+    const mode = this.route.snapshot.data['editor'] as
+      | 'new'
+      | 'edit'
+      | 'add'
+      | 'view'
+      | 'settings'
+      | undefined;
     const id = this.route.snapshot.paramMap.get('id');
     this.closeHistory();
     this.contentSort.set('latest');
-    if (mode === 'new') {
+    if (mode === 'settings') {
+      this.editorMode.set('settings');
+      this.viewing.set(null);
+    } else if (mode === 'new') {
       this.editorMode.set('new');
       this.viewing.set(null);
     } else if (mode === 'edit' && id) {
@@ -1014,6 +1092,12 @@ export class AdminComponent implements OnInit, OnDestroy {
     void this.router.navigate(['/admin']);
   }
 
+  toggleAutoPublish(): void {
+    const on = !this.settings.autoPublish();
+    this.settings.setAutoPublish(on);
+    this.flash(on ? 'Always auto publish is on.' : 'Always auto publish is off.');
+  }
+
   omitSubject(): boolean {
     if (this.addingTo() || this.route.snapshot.queryParamMap.get('untitled') === '1') return true;
     const id = this.editingId();
@@ -1062,47 +1146,67 @@ export class AdminComponent implements OnInit, OnDestroy {
     }
 
     if (parent) {
+      const publishChild = this.settings.autoPublish();
       this.api.createDraft(payload).subscribe({
         next: (created) => {
-          this.api.adminGet(parent.id).subscribe({
-            next: (res) => {
-              const manual = res.post.childOrder === 'manual';
-              const childIds = [...(res.post.childIds || [])];
-              if (!childIds.includes(created.post.id)) {
-                if (manual) childIds.unshift(created.post.id);
-                else childIds.push(created.post.id);
-              }
-              this.api
-                .updatePost(parent.id, {
-                  childIds,
-                  childOrder: manual ? 'manual' : 'created'
-                })
-                .subscribe({
-                  next: () => {
-                    this.saving.set(false);
-                    this.flash(`Added a post under “${parent.title}”.`);
-                    void this.router.navigate(['/admin', parent.id]);
-                  },
-                  error: (err) => {
-                    this.saving.set(false);
-                    this.flash(
-                      `“${created.post.title}” was saved, but adding it to “${parent.title}” failed: ${err?.error?.error || err.message}`,
-                      true
-                    );
-                    this.cancelEdit();
-                    this.reload();
-                  }
-                });
-            },
-            error: (err) => {
-              this.saving.set(false);
-              this.flash(
-                `“${created.post.title}” was saved, but “${parent.title}” could not be loaded: ${err?.error?.error || err.message}`,
-                true
-              );
+          const finish = (message: string, error = false) => {
+            this.saving.set(false);
+            this.flash(message, error);
+            if (error) {
               this.cancelEdit();
               this.reload();
+              return;
             }
+            void this.router.navigate(['/admin', parent.id]);
+          };
+          const attach = (done: () => void) => {
+            this.api.adminGet(parent.id).subscribe({
+              next: (res) => {
+                const manual = res.post.childOrder === 'manual';
+                const childIds = [...(res.post.childIds || [])];
+                const parentIndex = clampParentIndex(res.post.parentIndex, childIds.length);
+                if (!childIds.includes(created.post.id)) {
+                  if (manual) childIds.splice(parentIndex, 0, created.post.id);
+                  else childIds.push(created.post.id);
+                }
+                this.api
+                  .updatePost(parent.id, {
+                    childIds,
+                    childOrder: manual ? 'manual' : 'created',
+                    parentIndex: manual ? parentIndex : 0
+                  })
+                  .subscribe({
+                    next: () => done(),
+                    error: (err) => {
+                      finish(
+                        `“${created.post.title}” was saved, but adding it to “${parent.title}” failed: ${err?.error?.error || err.message}`,
+                        true
+                      );
+                    }
+                  });
+              },
+              error: (err) => {
+                finish(
+                  `“${created.post.title}” was saved, but “${parent.title}” could not be loaded: ${err?.error?.error || err.message}`,
+                  true
+                );
+              }
+            });
+          };
+          attach(() => {
+            if (!publishChild) {
+              finish(`Added a post under “${parent.title}”.`);
+              return;
+            }
+            this.api.publish(created.post.id).subscribe({
+              next: () => finish(`Added and published a post under “${parent.title}”.`),
+              error: (err) => {
+                finish(
+                  `Added a draft under “${parent.title}”. Publish failed: ${err?.error?.error || err.message}`,
+                  true
+                );
+              }
+            });
           });
         },
         error: (err) => {
@@ -1184,24 +1288,52 @@ export class AdminComponent implements OnInit, OnDestroy {
   }
 
   setContentSort(value: string): void {
-    this.contentSort.set(value === 'oldest' || value === 'arranged' ? value : 'latest');
+    const next = value === 'oldest' || value === 'arranged' ? value : 'latest';
+    this.contentSort.set(next);
+    const post = this.viewing();
+    if (!post || this.editorMode() !== 'view' || !(post.childIds || []).length) return;
+    const wantManual = next === 'arranged';
+    if (wantManual === (post.childOrder === 'manual')) return;
+    this.api
+      .updatePost(post.id, {
+        childIds: post.childIds || [],
+        childOrder: wantManual ? 'manual' : 'created',
+        parentIndex: clampParentIndex(post.parentIndex, (post.childIds || []).length)
+      })
+      .subscribe({
+        next: (res) => {
+          const updated = { ...res.post };
+          this.posts.update((list) => list.map((item) => (item.id === updated.id ? updated : item)));
+          if (this.viewing()?.id === updated.id) this.viewing.set(updated);
+          this.flash(wantManual ? 'This post will open in custom order.' : 'This post will open in date order.');
+        },
+        error: (err) => {
+          this.contentSort.set(post.childOrder === 'manual' ? 'arranged' : 'latest');
+          this.flash(`Could not save the order: ${err?.error?.error || err.message}`, true);
+        }
+      });
   }
 
   childrenOf(post: BlogPost): BlogPost[] {
-    const byId = new Map(this.posts().map((item) => [item.id, item]));
     const ids = post.childIds || [];
-    const members = ids.map((id) => byId.get(id)).filter((item): item is BlogPost => !!item);
+    const members = this.storedChildren(post);
     if (post.childOrder === 'manual') return members;
     return orderChildrenLatestFirst(ids, members);
   }
 
+  /** Child posts in the saved sequence, before date sorting. */
+  storedChildren(post: BlogPost): BlogPost[] {
+    const byId = new Map(this.posts().map((item) => [item.id, item]));
+    return (post.childIds || []).map((id) => byId.get(id)).filter((item): item is BlogPost => !!item);
+  }
+
   /** Parent text and child posts. Latest and oldest sort the parent in by event date. */
   readingPieces(post: BlogPost): ReadingPiece[] {
-    const children = this.childrenOf(post);
+    const children = this.contentSort() === 'arranged' ? this.storedChildren(post) : this.childrenOf(post);
     if (!children.length) return [];
     const html = this.viewing()?.id === post.id ? this.viewingHtml() : '';
     const self: ReadingPiece | null = html
-      ? { kind: 'self', key: 'self', eventDate: post.eventDate, createdAt: post.createdAt || '', html }
+      ? { kind: 'self', key: 'self', eventDate: post.eventDate, createdAt: post.createdAt || '', html, readingIndex: 0 }
       : null;
     const childPieces = children.map((child, childIndex) => ({
       kind: 'child' as const,
@@ -1210,33 +1342,39 @@ export class AdminComponent implements OnInit, OnDestroy {
       eventDate: child.eventDate,
       createdAt: child.createdAt || '',
       child,
-      childIndex
+      childIndex,
+      readingIndex: childIndex
     }));
     if (!self) return this.contentSort() === 'latest' || this.contentSort() === 'oldest'
       ? [...childPieces].sort((a, b) => compareReadingOrder(a, b, this.contentSort() === 'latest', post.childIds || []))
       : childPieces;
     if (this.contentSort() === 'arranged') {
-      const newer = childPieces.filter((piece) => compareReadingOrder(piece, post, true) < 0);
-      const older = childPieces.filter((piece) => compareReadingOrder(piece, post, true) >= 0);
-      return [...newer, self, ...older];
+      const parentIndex = clampParentIndex(post.parentIndex, childPieces.length);
+      return placeParent(self, childPieces, parentIndex).map((piece, readingIndex) => ({ ...piece, readingIndex }));
     }
     const latest = this.contentSort() === 'latest';
-    return [self, ...childPieces].sort((a, b) => compareReadingOrder(a, b, latest, post.childIds || []));
+    return [self, ...childPieces]
+      .sort((a, b) => compareReadingOrder(a, b, latest, post.childIds || []))
+      .map((piece, readingIndex) => ({ ...piece, readingIndex }));
   }
 
   childLabel(count: number): string {
     return count === 1 ? '1 child post' : `${count} child posts`;
   }
 
-  moveChild(post: BlogPost, index: number, delta: -1 | 1): void {
-    const ordered = this.childrenOf(post);
+  movePiece(post: BlogPost, index: number, delta: -1 | 1): void {
+    const children = this.storedChildren(post);
+    const parentIndex = clampParentIndex(post.parentIndex, children.length);
+    const sequence = children.map((child) => child.id);
+    sequence.splice(parentIndex, 0, post.id);
     const next = index + delta;
-    if (next < 0 || next >= ordered.length || this.movingChildren()) return;
-    const ids = ordered.map((child) => child.id);
-    const [moved] = ids.splice(index, 1);
-    ids.splice(next, 0, moved);
+    if (next < 0 || next >= sequence.length || this.movingChildren()) return;
+    const [moved] = sequence.splice(index, 1);
+    sequence.splice(next, 0, moved);
+    const nextParentIndex = sequence.indexOf(post.id);
+    const ids = sequence.filter((id) => id !== post.id);
     this.movingChildren.set(true);
-    this.api.updatePost(post.id, { childIds: ids, childOrder: 'manual' }).subscribe({
+    this.api.updatePost(post.id, { childIds: ids, childOrder: 'manual', parentIndex: nextParentIndex }).subscribe({
       next: (res) => {
         this.movingChildren.set(false);
         const updated = { ...res.post };
@@ -1250,12 +1388,80 @@ export class AdminComponent implements OnInit, OnDestroy {
     });
   }
 
+  askMakeParent(parent: BlogPost, child: BlogPost): void {
+    if (this.movingChildren()) return;
+    this.confirmModal.set({
+      kind: 'parent',
+      post: child,
+      parent,
+      title: 'Make parent?',
+      message: `“${child.title}” will become the parent. “${parent.title}” will become one of its posts.`,
+      confirmLabel: 'Make parent'
+    });
+  }
+
+  /** The child becomes the container. The current parent takes that child's place. */
+  makeParent(parent: BlogPost, child: BlogPost): void {
+    if (this.movingChildren()) return;
+    const stored = [...(parent.childIds || [])];
+    const index = stored.indexOf(child.id);
+    if (index < 0) {
+      this.confirmBusy.set(false);
+      this.confirmModal.set(null);
+      return;
+    }
+    const keepManual = parent.childOrder === 'manual';
+    const parentIndex = clampParentIndex(parent.parentIndex, stored.length);
+    const sequence = stored.slice();
+    sequence.splice(parentIndex, 0, parent.id);
+    const nextParentIndex = Math.max(0, sequence.indexOf(child.id));
+    const nextIds = sequence.filter((id) => id !== child.id);
+    this.movingChildren.set(true);
+    this.api.updatePost(parent.id, { childIds: [], childOrder: 'created', parentIndex: 0, category: null }).subscribe({
+      next: () => {
+        this.api
+          .updatePost(child.id, {
+            childIds: nextIds,
+            childOrder: keepManual ? 'manual' : 'created',
+            parentIndex: keepManual ? nextParentIndex : 0,
+            category: child.category || parent.category || null
+          })
+          .subscribe({
+            next: () => {
+              this.movingChildren.set(false);
+              this.confirmBusy.set(false);
+              this.confirmModal.set(null);
+              this.flash(`${child.title} is now the parent.`);
+              void this.router.navigate(['/admin', child.id]);
+            },
+            error: (err) => {
+              this.movingChildren.set(false);
+              this.confirmBusy.set(false);
+              this.confirmModal.set(null);
+              this.flash(
+                `“${child.title}” could not become the parent: ${err?.error?.error || err.message}`,
+                true
+              );
+              this.reload();
+            }
+          });
+      },
+      error: (err) => {
+        this.movingChildren.set(false);
+        this.confirmBusy.set(false);
+        this.confirmModal.set(null);
+        this.flash(`Could not move “${parent.title}”: ${err?.error?.error || err.message}`, true);
+      }
+    });
+  }
+
   loadView(id: string): void {
     this.loadingEdit.set(true);
     this.historyAvailable.set(false);
     this.api.adminGet(id).subscribe({
       next: (res) => {
         this.viewing.set(res.post);
+        this.contentSort.set(res.post.childOrder === 'manual' ? 'arranged' : 'latest');
         this.viewingHtml.set(this.visibleHtml(this.htmlFromBody(res.post.body)));
         this.closeHistory();
         this.loadingEdit.set(false);
@@ -1412,6 +1618,13 @@ export class AdminComponent implements OnInit, OnDestroy {
   runConfirm(): void {
     const modal = this.confirmModal();
     if (!modal) return;
+
+    if (modal.kind === 'parent') {
+      if (!modal.parent) return;
+      this.confirmBusy.set(true);
+      this.makeParent(modal.parent, modal.post);
+      return;
+    }
 
     if (modal.kind === 'publish') {
       this.confirmBusy.set(true);

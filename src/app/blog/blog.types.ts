@@ -1,6 +1,6 @@
 export type BlogStatus = 'draft' | 'scheduled' | 'published';
 
-/** created = latest event date first. manual = the stored childIds sequence. */
+/** created = latest event date first. manual = the saved custom order, including the parent. */
 export type ChildOrder = 'created' | 'manual';
 
 export interface BlogImage {
@@ -28,8 +28,10 @@ export interface BlogPost {
   category?: string | null;
   /** Member posts, in stored order. Empty unless this post is a parent post. */
   childIds?: string[];
-  /** How readers should order childIds. Defaults to latest event date first. */
+  /** created sorts by event date. manual is the saved custom order. */
   childOrder?: ChildOrder;
+  /** In custom order, how many children come before the parent text. */
+  parentIndex?: number;
   /** Published members in read order. Present on the single public post. */
   sections?: BlogSection[];
 }
@@ -56,6 +58,7 @@ export interface BlogPostInput {
   category?: string | null;
   childIds?: string[];
   childOrder?: ChildOrder;
+  parentIndex?: number;
 }
 
 export type BlogRevisionAction =
@@ -90,4 +93,5 @@ export interface BlogRevision extends BlogRevisionSummary {
   category?: string | null;
   childIds?: string[];
   childOrder?: ChildOrder;
+  parentIndex?: number;
 }

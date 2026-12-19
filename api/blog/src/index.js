@@ -96,6 +96,18 @@ function parseChildOrder(value) {
   return { error: 'childOrder must be created or manual' };
 }
 
+function parseParentIndex(value, childCount) {
+  if (value === undefined || value === null || value === '') return { value: 0 };
+  if (!Number.isInteger(value) || value < 0) return { error: 'parentIndex must be a whole number' };
+  return { value: Math.min(value, childCount) };
+}
+
+function storedParentIndex(item) {
+  const count = storedChildIds(item).length;
+  const parsed = parseParentIndex(item?.parentIndex, count);
+  return parsed.error ? 0 : parsed.value;
+}
+
 function storedChildIds(item) {
   return Array.isArray(item?.childIds) ? item.childIds : [];
 }
@@ -160,7 +172,8 @@ function publicPostView(item) {
     images: item.images || [],
     category: item.category || null,
     childIds: storedChildIds(item),
-    childOrder: storedChildOrder(item)
+    childOrder: storedChildOrder(item),
+    parentIndex: storedParentIndex(item)
   };
 }
 
@@ -188,7 +201,8 @@ function snapshotFromPost(post) {
     scheduledFor: post.scheduledFor || null,
     category: post.category || null,
     childIds: storedChildIds(post),
-    childOrder: storedChildOrder(post)
+    childOrder: storedChildOrder(post),
+    parentIndex: storedParentIndex(post)
   };
 }
 
@@ -218,12 +232,13 @@ function revisionDetailView(item) {
     scheduledFor: item.scheduledFor || null,
     category: item.category || null,
     childIds: storedChildIds(item),
-    childOrder: storedChildOrder(item)
+    childOrder: storedChildOrder(item),
+    parentIndex: storedParentIndex(item)
   };
 }
 
 function diffChangedFields(before, after) {
-  const fields = ['title', 'excerpt', 'body', 'eventDate', 'slug', 'coverImage', 'images', 'status', 'publishedAt', 'scheduledFor', 'category', 'childIds', 'childOrder'];
+  const fields = ['title', 'excerpt', 'body', 'eventDate', 'slug', 'coverImage', 'images', 'status', 'publishedAt', 'scheduledFor', 'category', 'childIds', 'childOrder', 'parentIndex'];
   const changed = [];
   for (const field of fields) {
     if (JSON.stringify(before?.[field] ?? null) !== JSON.stringify(after?.[field] ?? null)) {
@@ -411,6 +426,10 @@ function validatePostPayload(body, { partial = false } = {}) {
     const childOrder = parseChildOrder(body.childOrder);
     if (childOrder.error) return childOrder.error;
   }
+  if (body.parentIndex !== undefined) {
+    const parentIndex = parseParentIndex(body.parentIndex, MAX_MASTER_CHILDREN);
+    if (parentIndex.error) return parentIndex.error;
+  }
   return null;
 }
 
@@ -501,16 +520,22 @@ async function detachChildFromMasters(childId) {
   const now = new Date().toISOString();
   await Promise.all(
     masters.map((post) => {
-      const childIds = storedChildIds(post).filter((id) => id !== childId);
+      const before = storedChildIds(post);
+      const removedAt = before.indexOf(childId);
+      const childIds = before.filter((id) => id !== childId);
+      let parentIndex = storedParentIndex(post);
+      if (removedAt >= 0 && removedAt < parentIndex) parentIndex -= 1;
+      parentIndex = Math.min(parentIndex, childIds.length);
       return ddb.send(
         new UpdateCommand({
           TableName: TABLE,
           Key: { id: post.id },
           UpdateExpression:
-            'SET childIds = :childIds, childOrder = :childOrder, updatedAt = :updatedAt',
+            'SET childIds = :childIds, childOrder = :childOrder, parentIndex = :parentIndex, updatedAt = :updatedAt',
           ExpressionAttributeValues: {
             ':childIds': childIds,
             ':childOrder': childIds.length ? storedChildOrder(post) : 'created',
+            ':parentIndex': childIds.length ? parentIndex : 0,
             ':updatedAt': now
           }
         })
@@ -525,7 +550,12 @@ function membershipFromBody(body, existing) {
   let childOrder =
     body.childOrder !== undefined ? parseChildOrder(body.childOrder).value : storedChildOrder(existing);
   if (!childIds.length) childOrder = 'created';
-  return { childIds, childOrder };
+  const parentIndex = !childIds.length
+    ? 0
+    : body.parentIndex !== undefined
+      ? parseParentIndex(body.parentIndex, childIds.length).value
+      : Math.min(storedParentIndex(existing), childIds.length);
+  return { childIds, childOrder, parentIndex };
 }
 
 function normalizePath(event) {
@@ -649,7 +679,8 @@ export async function handler(event) {
         images: Array.isArray(body.images) ? body.images.slice(0, MAX_IMAGES) : [],
         category: parseCategory(body.category).value,
         childIds: membership.childIds,
-        childOrder: membership.childOrder
+        childOrder: membership.childOrder,
+        parentIndex: membership.parentIndex
       };
 
       await ddb.send(new PutCommand({ TableName: TABLE, Item: item }));
@@ -736,6 +767,7 @@ export async function handler(event) {
           revision.category !== undefined ? revision.category || null : existing.category || null,
         childIds,
         childOrder,
+        parentIndex: childIds.length ? storedParentIndex({ ...revision, childIds }) : 0,
         updatedAt: now
       };
 
@@ -792,6 +824,7 @@ export async function handler(event) {
           body.category !== undefined ? parseCategory(body.category).value : existing.category || null,
         childIds: membership.childIds,
         childOrder: membership.childOrder,
+        parentIndex: membership.parentIndex,
         updatedAt: now
       };
 

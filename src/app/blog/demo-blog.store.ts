@@ -1,4 +1,4 @@
-import { orderChildrenLatestFirst } from './child-order';
+import { clampParentIndex, orderChildrenLatestFirst } from './child-order';
 import { normalizeCategory } from './category';
 import type { BlogPost, BlogPostInput, BlogRevision, BlogRevisionSummary, BlogSection } from './blog.types';
 import { EXAMPLE_POSTS } from './example-posts';
@@ -124,10 +124,18 @@ export class DemoBlogStore {
   deletePost(id: string): void {
     this.posts = this.posts
       .filter((p) => p.id !== id)
-      .map((p) => ({
-        ...p,
-        childIds: (p.childIds || []).filter((childId) => childId !== id)
-      }));
+      .map((p) => {
+        const before = p.childIds || [];
+        const removedAt = before.indexOf(id);
+        const childIds = before.filter((childId) => childId !== id);
+        let parentIndex = clampParentIndex(p.parentIndex, before.length);
+        if (removedAt >= 0 && removedAt < parentIndex) parentIndex -= 1;
+        return {
+          ...p,
+          childIds,
+          parentIndex: childIds.length ? Math.min(parentIndex, childIds.length) : 0
+        };
+      });
     this.revisions.delete(id);
   }
 
@@ -158,6 +166,7 @@ export class DemoBlogStore {
       category: revision.category ?? null,
       childIds: [...(revision.childIds || [])],
       childOrder: revision.childOrder,
+      parentIndex: clampParentIndex(revision.parentIndex, (revision.childIds || []).length),
       updatedAt: new Date().toISOString()
     });
     this.pushRevision(post, 'restore');
@@ -222,7 +231,8 @@ export class DemoBlogStore {
       scheduledFor: post.scheduledFor ?? null,
       category: post.category ?? null,
       childIds: [...(post.childIds || [])],
-      childOrder: post.childOrder
+      childOrder: post.childOrder,
+      parentIndex: clampParentIndex(post.parentIndex, (post.childIds || []).length)
     });
     this.revisions.set(post.id, list);
   }

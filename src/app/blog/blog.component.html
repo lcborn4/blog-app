@@ -48,15 +48,11 @@
 
             <label class="flex flex-col gap-1">
               <span>Sort by</span>
-              <select
-                class="border border-gray-300 rounded-md bg-white px-2.5 py-1.5 text-sm text-gray-900"
+              <app-select-menu
+                [options]="sortOptions"
                 [value]="sort()"
-                (change)="setSort($any($event.target).value)"
-              >
-                @for (opt of sortOptions; track opt.value) {
-                  <option [value]="opt.value" [selected]="sort() === opt.value">{{ opt.label }}</option>
-                }
-              </select>
+                (valueChange)="setSort($event)"
+              />
             </label>
 
             @if (hasRange()) {

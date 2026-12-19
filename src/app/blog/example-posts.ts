@@ -273,6 +273,49 @@ export const EXAMPLE_POSTS: BlogPost[] = [
     images: [],
     category: 'Daily'
   },
+  ...Array.from({ length: 11 }, (_, index) => {
+    const n = index + 1;
+    const day = String(n).padStart(2, '0');
+    return {
+      id: `demo-stop-${n}`,
+      slug: `stop-${n}`,
+      title: `Stop ${n}`,
+      excerpt: `Child post ${n} of 11.`,
+      body: {
+        format: 'html',
+        html: `<p>Child post ${n}. This is one of eleven posts under the test parent.</p>`
+      },
+      status: 'published' as const,
+      eventDate: `2026-12-${day}`,
+      publishedAt: `2026-12-${day}T15:00:00.000Z`,
+      updatedAt: `2026-12-${day}T15:00:00.000Z`,
+      createdAt: `2026-12-${day}T08:00:00.000Z`,
+      coverImage: null,
+      images: [],
+      category: null
+    };
+  }),
+  {
+    id: 'demo-eleven',
+    slug: 'eleven-stops',
+    title: 'Eleven stops',
+    excerpt: 'A test parent with eleven child posts.',
+    body: {
+      format: 'html',
+      html: '<p>Parent text for the eleven-stop test.</p>'
+    },
+    status: 'published',
+    eventDate: '2026-12-18',
+    publishedAt: '2026-12-18T18:00:00.000Z',
+    updatedAt: '2026-12-18T18:00:00.000Z',
+    createdAt: '2026-12-18T12:00:00.000Z',
+    coverImage: null,
+    images: [],
+    category: 'Daily',
+    childIds: Array.from({ length: 11 }, (_, index) => `demo-stop-${index + 1}`),
+    childOrder: 'manual',
+    parentIndex: 0
+  },
   {
     id: 'demo-draft',
     slug: 'draft-ideas-for-next-week',

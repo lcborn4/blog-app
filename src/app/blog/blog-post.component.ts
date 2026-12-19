@@ -2,12 +2,13 @@ import { Component, ChangeDetectionStrategy, inject, OnInit, signal } from '@ang
 import { DatePipe, NgTemplateOutlet } from '@angular/common';
 import { DomSanitizer, SafeHtml } from '@angular/platform-browser';
 import { ActivatedRoute, RouterLink } from '@angular/router';
+import { SelectMenuComponent } from '../select-menu.component';
 import { environment } from '../../environments/environment';
 import { imageLayout } from './blog-config';
 import { BlogApiService, BlogPost } from './blog-api.service';
 import type { BlogSection } from './blog.types';
 import { categorySlug as toCategorySlug, normalizeCategory } from './category';
-import { compareReadingOrder, type ReadingSort } from './child-order';
+import { clampParentIndex, compareReadingOrder, placeParent, readingSortOptions, type ReadingSort } from './child-order';
 
 type ViewSection = {
   id: string;
@@ -25,7 +26,7 @@ type ContentPart =
 @Component({
   standalone: true,
   selector: 'app-blog-post',
-  imports: [RouterLink, DatePipe, NgTemplateOutlet],
+  imports: [RouterLink, DatePipe, NgTemplateOutlet, SelectMenuComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <article class="max-w-6xl mx-auto px-4 py-10 space-y-6">
@@ -47,15 +48,11 @@ type ContentPart =
             @if (sections().length) {
               <label class="flex items-center gap-2 text-sm text-gray-600">
                 <span>Sort</span>
-                <select
-                  class="rounded-md border border-gray-300 bg-white px-2.5 py-1.5 text-sm text-gray-900"
+                <app-select-menu
+                  [options]="readingSortOptions"
                   [value]="contentSort()"
-                  (change)="setContentSort($any($event.target).value)"
-                >
-                  <option value="latest">Latest first</option>
-                  <option value="oldest">Oldest first</option>
-                  <option value="arranged">Arranged</option>
-                </select>
+                  (valueChange)="setContentSort($event)"
+                />
               </label>
             }
           </div>
@@ -90,14 +87,14 @@ type ContentPart =
 
         @for (
           part of sections().length
-            ? orderedParts(p.eventDate, p.createdAt || '', bodyHtml(), sections(), p.id)
+            ? orderedParts(p.eventDate, p.createdAt || '', bodyHtml(), sections(), p.id, p.parentIndex)
             : [];
           track part.key;
           let first = $first
         ) {
           @if (part.kind === 'body') {
             <section class="space-y-3" [class.border-t]="!first" [class.border-gray-200]="!first" [class.pt-8]="!first">
-              <p class="text-sm text-gray-500">{{ part.eventDate | date: 'MMMM d, y' }}</p>
+              <p class="text-sm text-gray-500"><span class="font-medium text-gray-800">Parent post</span> · {{ part.eventDate | date: 'MMMM d, y' }}</p>
               <div
                 class="prose prose-neutral max-w-none blog-body"
                 [class.image-layout-column]="layout === 'column'"
@@ -138,7 +135,7 @@ type ContentPart =
                 }
               }
             } @else {
-              <p class="text-sm text-gray-500">{{ section.eventDate | date: 'MMMM d, y' }}</p>
+              <p class="text-sm text-gray-500"><span class="font-medium text-gray-800">Child post</span> · {{ section.eventDate | date: 'MMMM d, y' }}</p>
               @if (section.html) {
                 <div
                   class="prose prose-neutral max-w-none blog-body"
@@ -242,6 +239,7 @@ export class BlogPostComponent implements OnInit {
   readonly error = signal<string | null>(null);
   readonly bodyHtml = signal<SafeHtml | ''>('');
   readonly sections = signal<ViewSection[]>([]);
+  readonly readingSortOptions = readingSortOptions;
   readonly contentSort = signal<ReadingSort>('latest');
 
   setContentSort(value: string): void {
@@ -254,9 +252,9 @@ export class BlogPostComponent implements OnInit {
     createdAt: string,
     html: SafeHtml | '',
     sections: ViewSection[],
-    scope: string
+    scope: string,
+    parentIndex = 0
   ): ContentPart[] {
-    const own = { eventDate, createdAt };
     const body: ContentPart | null = html
       ? { kind: 'body', key: `body:${scope}`, eventDate, createdAt, html }
       : null;
@@ -268,9 +266,8 @@ export class BlogPostComponent implements OnInit {
       section
     }));
     if (this.contentSort() === 'arranged') {
-      const newer = sectionParts.filter((part) => compareReadingOrder(part, own, true) < 0);
-      const older = sectionParts.filter((part) => compareReadingOrder(part, own, true) >= 0);
-      return [...newer, ...(body ? [body] : []), ...older];
+      if (!body) return sectionParts;
+      return placeParent(body, sectionParts, clampParentIndex(parentIndex, sectionParts.length));
     }
     const latest = this.contentSort() === 'latest';
     return [...(body ? [body] : []), ...sectionParts].sort((a, b) => compareReadingOrder(a, b, latest));
@@ -281,6 +278,7 @@ export class BlogPostComponent implements OnInit {
     this.api.getPublished(slug).subscribe({
       next: (res) => {
         this.post.set(res.post);
+        this.contentSort.set(res.post.childOrder === 'manual' ? 'arranged' : 'latest');
         this.bodyHtml.set(this.visibleHtml(this.htmlFromBody(res.post.body)));
         this.sections.set((res.post.sections || []).map((section) => this.viewSection(section)));
         this.loading.set(false);

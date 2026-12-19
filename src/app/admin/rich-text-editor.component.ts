@@ -19,10 +19,12 @@ import { imageLayout } from '../blog/blog-config';
 import { FontSize } from './font-size.extension';
 import { ImageRow, ImageSide } from './image-row.extension';
 import { ResizableImage } from './resizable-image.extension';
+import { SelectMenuComponent } from '../select-menu.component';
 
 @Component({
   standalone: true,
   selector: 'app-rich-text-editor',
+  imports: [SelectMenuComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
     '[class.image-layout-column]': 'layout === "column"',
@@ -46,35 +48,22 @@ import { ResizableImage } from './resizable-image.extension';
       >
         <button type="button" class="rte-btn font-semibold" data-tooltip="Bold" aria-label="Bold" [class.rte-btn-active]="editor()?.isActive('bold')" (click)="editor()?.chain().focus().toggleBold().run()">B</button>
         <button type="button" class="rte-btn italic" data-tooltip="Italic" aria-label="Italic" [class.rte-btn-active]="editor()?.isActive('italic')" (click)="editor()?.chain().focus().toggleItalic().run()">I</button>
-        <label class="sr-only" for="rte-heading">Heading</label>
-        <select
-          id="rte-heading"
-          class="rte-size"
-          aria-label="Heading"
-          title="Heading"
+        <app-select-menu
+          [compact]="true"
+          ariaLabel="Heading"
+          [options]="headingOptions"
           [value]="headingLevel()"
-          (mousedown)="rememberSelection()"
-          (change)="setHeading($any($event.target).value)"
-        >
-          <option value="">—</option>
-          @for (level of headingLevels; track level) {
-            <option [value]="level">{{ level }}</option>
-          }
-        </select>
-        <label class="sr-only" for="rte-font-size">Font size</label>
-        <select
-          id="rte-font-size"
-          class="rte-size"
-          aria-label="Font size"
-          title="Font size"
+          (mousedown)="rememberSelection($event)"
+          (valueChange)="setHeading($event)"
+        />
+        <app-select-menu
+          [compact]="true"
+          ariaLabel="Font size"
+          [options]="fontSizes"
           [value]="fontSize()"
-          (mousedown)="rememberSelection()"
-          (change)="setFontSize($any($event.target).value)"
-        >
-          @for (opt of fontSizes; track opt.value) {
-            <option [value]="opt.value">{{ opt.label }}</option>
-          }
-        </select>
+          (mousedown)="rememberSelection($event)"
+          (valueChange)="setFontSize($event)"
+        />
         <button type="button" class="rte-btn" data-tooltip="Add link" aria-label="Add link" [class.rte-btn-active]="editor()?.isActive('link')" (click)="openLinkModal()">
           <svg class="size-4" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
             <path d="M6.5 9.5a3 3 0 0 0 4.24.24l1.76-1.76a3 3 0 0 0-4.24-4.24L7.5 4.5" stroke-linecap="round" />
@@ -325,6 +314,10 @@ export class RichTextEditorComponent implements AfterViewInit, OnDestroy {
   readonly linkUrl = signal('https://');
   readonly linkError = signal<string | null>(null);
   readonly headingLevels = [1, 2, 3, 4, 5, 6];
+  readonly headingOptions = [
+    { value: '', label: '—' },
+    ...[1, 2, 3, 4, 5, 6].map((level) => ({ value: String(level), label: String(level) }))
+  ];
   readonly fontSizes = [8, 9, 10, 11, 12, 14, 16, 18, 20, 22, 24, 26, 28, 32, 36, 40, 48, 56, 64, 72, 80, 96].map(
     (size) => ({ value: `${size}px`, label: String(size) })
   );
@@ -357,7 +350,7 @@ export class RichTextEditorComponent implements AfterViewInit, OnDestroy {
         Placeholder.configure({
           placeholder:
             this.layout === 'column'
-              ? 'Add photos and captions for this trip…'
+              ? 'Write, or add photos and captions…'
               : 'Write your post…'
         })
       ],
@@ -488,7 +481,9 @@ export class RichTextEditorComponent implements AfterViewInit, OnDestroy {
     return typeof size === 'string' && size ? size : '16px';
   }
 
-  rememberSelection(): void {
+  rememberSelection(event?: MouseEvent): void {
+    const target = event?.target;
+    if (target instanceof Element && target.closest('[role="option"]')) return;
     const selection = this.editor()?.state.selection;
     if (!selection) return;
     this.savedFrom = selection.from;
@@ -530,7 +525,7 @@ export class RichTextEditorComponent implements AfterViewInit, OnDestroy {
   /** Keep the caret in the post when a toolbar button is pressed. */
   keepEditorSelection(event: MouseEvent): void {
     const target = event.target as HTMLElement | null;
-    if (target?.closest('select, input, textarea, option')) return;
+    if (target?.closest('input, textarea, app-select-menu')) return;
     event.preventDefault();
   }
 

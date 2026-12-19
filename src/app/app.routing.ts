@@ -17,6 +17,12 @@ export const routes: Routes = [
     loadComponent: () => import('./admin/admin.component').then((m) => m.AdminComponent)
   },
   {
+    path: 'admin/settings',
+    canActivate: [authGuard],
+    data: { editor: 'settings' },
+    loadComponent: () => import('./admin/admin.component').then((m) => m.AdminComponent)
+  },
+  {
     path: 'admin/new',
     canActivate: [authGuard],
     data: { editor: 'new' },

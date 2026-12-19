@@ -10,6 +10,7 @@ import { DatePipe } from '@angular/common';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { map } from 'rxjs';
+import { SelectMenuComponent } from '../select-menu.component';
 import { environment } from '../../environments/environment';
 import { BlogApiService, BlogPost } from './blog-api.service';
 import { categoryNav, categorySlug, CategoryNavItem, normalizeCategory } from './category';
@@ -52,7 +53,7 @@ const MONTH_LABELS = [
 @Component({
   standalone: true,
   selector: 'app-blog',
-  imports: [RouterLink, DatePipe],
+  imports: [RouterLink, DatePipe, SelectMenuComponent],
   templateUrl: './blog.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
   styleUrls: ['./blog.component.css']
@@ -226,8 +227,9 @@ export class BlogComponent implements OnInit {
     });
   }
 
-  setSort(value: BlogSort): void {
-    this.sort.set(value);
+  setSort(value: string): void {
+    const next = this.sortOptions.find((opt) => opt.value === value)?.value ?? 'event-desc';
+    this.sort.set(next);
   }
 
   setRangeFrom(value: string): void {
