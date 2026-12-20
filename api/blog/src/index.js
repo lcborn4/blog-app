@@ -601,7 +601,13 @@ export async function handler(event) {
       const post = publicPostView(item);
       post.sections = await loadSections(item);
       const all = await listAllPosts();
-      if (all.some((parent) => storedChildIds(parent).includes(item.id))) post.category = null;
+      const parent = all.find(
+        (candidate) => candidate.status === 'published' && storedChildIds(candidate).includes(item.id)
+      );
+      if (parent) {
+        post.category = null;
+        post.parent = { title: parent.title, slug: parent.slug };
+      }
       return response(200, { post });
     }
 

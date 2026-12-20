@@ -34,6 +34,8 @@ export interface BlogPost {
   parentIndex?: number;
   /** Published members in read order. Present on the single public post. */
   sections?: BlogSection[];
+  /** The published post this one belongs to, when it is opened on its own. */
+  parent?: { title: string; slug: string };
 }
 
 export interface BlogSection {

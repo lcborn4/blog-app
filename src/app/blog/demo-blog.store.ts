@@ -36,7 +36,13 @@ export class DemoBlogStore {
     if (!post) return undefined;
     const sections = this.sectionsFor(post);
     const view = sections.length ? { ...post, sections } : { ...post };
-    if (this.nestedIds(false).has(post.id)) view.category = null;
+    const parent = this.posts.find(
+      (item) => item.status === 'published' && (item.childIds || []).includes(post.id)
+    );
+    if (parent) {
+      view.category = null;
+      view.parent = { title: parent.title, slug: parent.slug };
+    }
     return view;
   }
 

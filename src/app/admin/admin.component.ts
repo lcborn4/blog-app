@@ -339,11 +339,8 @@ type ReadingPiece =
                     >← {{ parent.title }}</a
                   >
                 }
-                @if (!parentsOf(post).length || childrenOf(post).length) {
                 <div class="flex flex-wrap items-end justify-between gap-3">
-                  @if (!parentsOf(post).length) {
-                    <h2 class="text-3xl font-semibold tracking-tight">{{ post.title }}</h2>
-                  }
+                  <h2 class="text-3xl font-semibold tracking-tight">{{ post.title }}</h2>
                   @if (childrenOf(post).length) {
                     <label class="flex items-center gap-2 text-sm text-gray-600">
                       <span>Sort</span>
@@ -355,7 +352,6 @@ type ReadingPiece =
                     </label>
                   }
                 </div>
-                }
                 <p class="text-sm text-gray-500">
                   <span [class]="post.status === 'draft' ? 'font-medium text-amber-800' : ''">{{
                     statusLabel(post.status)
@@ -392,12 +388,13 @@ type ReadingPiece =
                   >
                     <div class="flex items-start justify-between gap-3">
                       <div
-                        class="min-w-0 flex-1 space-y-3 rounded-md border-l-4 border-gray-900 bg-gray-50 px-4 py-3"
-                        [class.border-amber-700]="post.status === 'draft'"
+                        class="min-w-0 flex-1 space-y-3 px-3 py-3"
+                        [class.rounded-md]="post.status === 'draft'"
                         [class.bg-amber-50]="post.status === 'draft'"
                       >
                         <p class="text-sm" [class.text-gray-600]="post.status !== 'draft'" [class.text-amber-900]="post.status === 'draft'">
-                          <span class="font-medium text-gray-900" [class.text-amber-900]="post.status === 'draft'">Parent post</span>
+                          <span class="mr-1 rounded bg-gray-100 px-1.5 py-0.5 text-xs font-medium text-gray-600">Parent</span>
+                          <span class="font-medium text-gray-900" [class.text-amber-900]="post.status === 'draft'">{{ post.title }}</span>
                           <span> · </span>
                           <span [class.font-medium]="post.status === 'draft'" [class.text-amber-800]="post.status === 'draft'">{{
                             statusLabel(post.status)
@@ -449,11 +446,13 @@ type ReadingPiece =
                         [class.hover:bg-amber-100]="piece.child.status === 'draft'"
                         [routerLink]="['/admin', piece.child.id]"
                       >
+                        <p class="font-medium text-gray-900">{{ piece.child.title }}</p>
                         <p
                           class="text-sm text-gray-500"
                           [class.text-amber-900]="piece.child.status === 'draft'"
                         >
-                          <span class="font-medium text-gray-700" [class.text-amber-900]="piece.child.status === 'draft'">Child post</span>
+                          <span class="mr-1 rounded bg-gray-100 px-1.5 py-0.5 text-xs font-medium text-gray-600">Child</span>
+                          In {{ post.title }}
                           ·
                           <span [class.font-medium]="piece.child.status === 'draft'" [class.text-amber-800]="piece.child.status === 'draft'">{{
                             statusLabel(piece.child.status)

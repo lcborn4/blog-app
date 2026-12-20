@@ -43,6 +43,9 @@ type ContentPart =
         <p class="text-sm text-red-600">{{ error() }}</p>
       } @else if (post(); as p) {
         <header class="space-y-2">
+          @if (p.parent; as parent) {
+            <a class="inline-block text-sm text-gray-600 hover:text-black" [routerLink]="['/', parent.slug]">← {{ parent.title }}</a>
+          }
           <div class="flex flex-wrap items-end justify-between gap-3">
             <h1 class="text-3xl font-semibold tracking-tight">{{ p.title }}</h1>
             @if (sections().length) {
@@ -94,7 +97,7 @@ type ContentPart =
         ) {
           @if (part.kind === 'body') {
             <section class="space-y-3" [class.border-t]="!first" [class.border-gray-200]="!first" [class.pt-8]="!first">
-              <p class="text-sm text-gray-500"><span class="font-medium text-gray-800">Parent post</span> · {{ part.eventDate | date: 'MMMM d, y' }}</p>
+              <p class="text-sm text-gray-500">{{ part.eventDate | date: 'MMMM d, y' }}</p>
               <div
                 class="prose prose-neutral max-w-none blog-body"
                 [class.image-layout-column]="layout === 'column'"
@@ -135,7 +138,8 @@ type ContentPart =
                 }
               }
             } @else {
-              <p class="text-sm text-gray-500"><span class="font-medium text-gray-800">Child post</span> · {{ section.eventDate | date: 'MMMM d, y' }}</p>
+              <h2 class="text-xl font-medium tracking-tight">{{ section.title }}</h2>
+              <p class="text-sm text-gray-500">{{ section.eventDate | date: 'MMMM d, y' }}</p>
               @if (section.html) {
                 <div
                   class="prose prose-neutral max-w-none blog-body"
