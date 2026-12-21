@@ -4,7 +4,7 @@ Portable **Angular** blog with a Cognito-protected **admin** and an **AWS SAM** 
 
 One codebase, many sites: swap domain, AWS account, and branding via environment config. This repo is **source you build from your own CI** — keep secrets out of the public tree.
 
-Author: Logan Born · License: MIT
+Author: Logan Born · License: [MIT](LICENSE)
 
 ## How it looks
 
@@ -151,4 +151,4 @@ Env files here use **placeholders**. Real Cognito IDs, API URLs, and allowlists 
 
 ## License
 
-MIT
+[MIT](LICENSE)
