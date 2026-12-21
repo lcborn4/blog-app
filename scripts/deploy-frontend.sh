@@ -2,18 +2,17 @@
 # Deploy blog-app dist/ to a site bucket with safe cache headers, then invalidate CloudFront.
 #
 # Usage:
-#   scripts/deploy-frontend.sh coolconfessions
-#   scripts/deploy-frontend.sh loganborn
+#   scripts/deploy-frontend.sh <site>
 #
 # Expects:
 #   - dist/ already built with the right environment.prod.ts
 #   - .secrets/<site>-web.json  { "bucket", "distributionId", "prefix"? }
-#   - AWS_PROFILE set for that account (dad-aws / default)
+#   - AWS_PROFILE set for that account
 set -euo pipefail
 
 SITE="${1:-}"
 if [[ -z "$SITE" ]]; then
-  echo "Usage: $0 <coolconfessions|loganborn>" >&2
+  echo "Usage: $0 <site>" >&2
   exit 1
 fi
 
@@ -32,7 +31,7 @@ fi
 
 BUCKET=$(python3 -c "import json; print(json.load(open('$SECRETS'))['bucket'])")
 DIST_ID=$(python3 -c "import json; print(json.load(open('$SECRETS'))['distributionId'])")
-# Cool Confession serves under /blog/ in the bucket; loganborn blog bucket is root.
+# Optional prefix is for a blog served under a path such as /blog/.
 PREFIX=$(python3 -c "import json; print(json.load(open('$SECRETS')).get('prefix',''))")
 S3_URI="s3://${BUCKET}/${PREFIX}"
 S3_URI="${S3_URI%/}/"

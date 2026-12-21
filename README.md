@@ -12,25 +12,31 @@ Short demos of the public blog and admin (from local demo mode):
 
 ### Browse the index
 
-Archive rail + sort/date filters:
+Categories, archive rail, and sort/date filters:
 
-![Browsing the blog index and archive rail](docs/gifs/browse-index.gif)
+![Browsing the blog index, categories, and archive rail](docs/gifs/browse-index.gif)
 
 ### Open a post
 
-![Opening a post and returning to the index](docs/gifs/open-post.gif)
+A post can hold other posts. Each nested post keeps its own title, and custom order can include the parent text:
+
+![Opening a nested post and reading its sections](docs/gifs/open-post.gif)
 
 ### Admin
 
-Drafts, scheduled, and published posts:
+Drafts, nested posts, custom order, and the editor:
 
-![Admin post list and edit mode](docs/gifs/admin-posts.gif)
+![Admin post list, nested post, and edit mode](docs/gifs/admin-posts.gif)
 
 ## Features
 
-- Public index with date filters and a year/month archive rail
-- Post pages with rich HTML body and images
+- Public index with categories, date filters, and a year/month archive rail
+- Post pages with rich HTML, captions, and photos side by side
+- Nested posts: add a post under another, read them together, and open a nested post on its own
+- Reading order: latest, oldest, or a saved custom order that can place the parent text among the nested posts
+- Admin labels nested posts as Parent and Child, and a nested post can become the parent
 - Admin: drafts, TipTap editor, image upload, publish / schedule / unpublish
+- Settings: always auto-publish applies only to a new nested post when you save it
 - Revision history + restore
 - Google sign-in via Cognito (email allowlist)
 - Optional home link back to a parent site (omit for a standalone blog)
@@ -50,11 +56,11 @@ Drafts, scheduled, and published posts:
 
 ```
 src/app/blog/     Public UI, API client, example/demo posts
-src/app/admin/    Login, auth, TipTap editor
+src/app/admin/    Login, auth, TipTap editor, settings
 api/blog/         SAM template + Lambda handler
 src/environments/ Per-deploy config
 docs/gifs/        README demos
-scripts/          Example-post tests
+scripts/          Example-post tests, README GIF capture, frontend upload helper
 ```
 
 ## Quick start
@@ -88,6 +94,7 @@ Edit `src/environments/environment.ts` (local) / `environment.prod.ts` (CI):
 | `siteHomeUrl` / `siteHomeLabel` | Optional link to a parent site; leave empty for standalone |
 | `appBasePath` | App path prefix (default `/blog`) |
 | `imageLayout` | `column` (trip photo diary) or `inline` (side-by-side article flow) |
+| `categories` | Starting shelves on the index, such as Daily or Notes |
 | `blogApiUrl` | Deployed API base URL |
 | `cognito.*` | Pool, client, domain, redirect/logout URIs, email allowlist |
 
@@ -122,6 +129,8 @@ Typical pattern:
 3. `npm ci && npx ng build --configuration production`
 4. Upload `dist/` and invalidate your CDN.
 5. If the blog lives under a path (e.g. `/blog`), point CDN path rules at the blog origin and keep SPA routing for `/blog` and `/blog/*`.
+
+`scripts/deploy-frontend.sh <site>` uploads `dist/` when `.secrets/<site>-web.json` holds that site’s bucket and distribution. Keep that secrets file out of git.
 
 **Cache headers (important):** hashed JS/CSS can be `public,max-age=31536000,immutable`. Set HTML to `no-cache, no-store, must-revalidate` so browsers and CloudFront do not keep an old shell. Always invalidate the CDN after upload. Do **not** use a long `s-maxage` on HTML. Prefer linking to `/blog/` (trailing slash) so clients skip a redirect.
 

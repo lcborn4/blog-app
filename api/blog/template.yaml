@@ -6,7 +6,7 @@ Parameters:
   ProjectPrefix:
     Type: String
     Default: blog
-    Description: Prefix for AWS resource names (e.g. loganborn, dadname)
+    Description: Prefix for AWS resource names (e.g. myblog, site-a)
   AllowedOrigins:
     Type: CommaDelimitedList
     Default: "http://localhost:4200,http://127.0.0.1:4200"
