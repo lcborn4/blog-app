@@ -953,6 +953,7 @@ export class AdminComponent implements OnInit, OnDestroy {
 
   ngOnInit(): void {
     this.routeSub = this.route.paramMap.subscribe(() => this.openFromRoute());
+    this.showRouteToast();
   }
 
   ngOnDestroy(): void {
@@ -1224,11 +1225,7 @@ export class AdminComponent implements OnInit, OnDestroy {
     this.api.createDraft(payload).subscribe({
       next: () => {
         this.saving.set(false);
-        this.title = '';
-        this.bodyHtml = '';
-        this.editor()?.setHtml('');
-        this.flash('New draft saved');
-        this.reload();
+        void this.router.navigate(['/admin'], { state: { adminToast: 'New draft saved' } });
       },
       error: (err) => {
         this.saving.set(false);
@@ -1752,6 +1749,15 @@ export class AdminComponent implements OnInit, OnDestroy {
       .replace(/\s+/g, ' ')
       .trim();
     return text.length > 180 ? `${text.slice(0, 177)}…` : text;
+  }
+
+  private showRouteToast(): void {
+    const message = (history.state as { adminToast?: unknown } | null)?.adminToast;
+    if (typeof message !== 'string' || !message) return;
+    this.flash(message);
+    const nextState = { ...(history.state as Record<string, unknown>) };
+    delete nextState['adminToast'];
+    history.replaceState(nextState, '');
   }
 
   private flash(text: string, isError = false): void {
