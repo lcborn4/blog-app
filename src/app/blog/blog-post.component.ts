@@ -31,10 +31,7 @@ type ContentPart =
   template: `
     <article class="max-w-6xl mx-auto px-4 py-10 space-y-6">
       <div class="flex flex-wrap gap-x-4 gap-y-1 text-sm text-gray-600">
-        @if (siteHomeUrl) {
-          <a [href]="siteHomeUrl" class="hover:text-black">← {{ siteHomeLabel }}</a>
-        }
-        <a routerLink="/" class="hover:text-black">{{ siteName }}</a>
+        <a routerLink="/" class="hover:text-black">← {{ siteName }}</a>
       </div>
 
       @if (loading()) {
@@ -239,8 +236,6 @@ export class BlogPostComponent implements OnInit {
 
   readonly layout = imageLayout();
   readonly siteName = environment.siteName;
-  readonly siteHomeUrl = environment.siteHomeUrl;
-  readonly siteHomeLabel = environment.siteHomeLabel || 'Home';
 
   readonly post = signal<BlogPost | null>(null);
   readonly loading = signal(true);
