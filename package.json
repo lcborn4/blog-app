@@ -1,6 +1,6 @@
 {
   "name": "blog-app",
-  "version": "1.9.17",
+  "version": "1.9.18",
   "license": "MIT",
   "author": "Logan Born",
   "description": "Standalone Angular blog with Cognito admin and AWS SAM API (DynamoDB + S3)",

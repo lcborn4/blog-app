@@ -127,7 +127,7 @@ async function main() {
     await sleep(1600);
     await page.getByRole('heading', { name: 'Stop 2' }).scrollIntoViewIfNeeded();
     await sleep(1400);
-    await page.getByRole('link', { name: 'Demo Blog', exact: true }).click();
+    await page.getByRole('link', { name: '← Demo Blog' }).click();
     await page.getByRole('heading', { name: 'Demo Blog' }).waitFor();
     await sleep(800);
     await page.getByRole('link', { name: 'Two across' }).click();
