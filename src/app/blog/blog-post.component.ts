@@ -1,4 +1,4 @@
-import { Component, ChangeDetectionStrategy, inject, OnInit, signal } from '@angular/core';
+import { Component, ChangeDetectionStrategy, computed, inject, OnInit, signal } from '@angular/core';
 import { DatePipe, NgTemplateOutlet } from '@angular/common';
 import { DomSanitizer, SafeHtml } from '@angular/platform-browser';
 import { ActivatedRoute, RouterLink } from '@angular/router';
@@ -49,7 +49,7 @@ type ContentPart =
               <label class="flex items-center gap-2 text-sm text-gray-600">
                 <span>Sort</span>
                 <app-select-menu
-                  [options]="readingSortOptions"
+                  [options]="readingSortOptions()"
                   [value]="contentSort()"
                   (valueChange)="setContentSort($event)"
                 />
@@ -242,10 +242,18 @@ export class BlogPostComponent implements OnInit {
   readonly error = signal<string | null>(null);
   readonly bodyHtml = signal<SafeHtml | ''>('');
   readonly sections = signal<ViewSection[]>([]);
-  readonly readingSortOptions = readingSortOptions;
   readonly contentSort = signal<ReadingSort>('latest');
+  readonly readingSortOptions = computed(() =>
+    this.post()?.childOrder === 'manual'
+      ? readingSortOptions
+      : readingSortOptions.filter((option) => option.value !== 'arranged')
+  );
 
   setContentSort(value: string): void {
+    if (value === 'arranged' && this.post()?.childOrder !== 'manual') {
+      this.contentSort.set('latest');
+      return;
+    }
     this.contentSort.set(value === 'oldest' || value === 'arranged' ? value : 'latest');
   }
 
