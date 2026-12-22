@@ -142,8 +142,8 @@ app-rich-text-editor .blog-image-row .rte-image-node {
   box-sizing: border-box;
 }
 app-rich-text-editor .blog-image-row > p {
-  flex: 0 0 auto !important;
-  width: max-content;
+  flex: 1 1 0 !important;
+  width: auto;
   max-width: 100%;
   min-width: 1ch;
   line-height: 1.45;

@@ -827,9 +827,10 @@ type ReadingPiece =
       }
       :host ::ng-deep .post-preview-body .blog-image-row > p,
       :host ::ng-deep .blog-body .blog-image-row > p {
-        flex: 0 0 auto;
-        width: max-content;
+        flex: 1 1 0;
+        width: auto;
         max-width: 100%;
+        min-width: 0;
         margin: 0.15rem 0.35rem;
       }
       :host ::ng-deep .post-preview-body .blog-image-row > p[data-side='before'],
