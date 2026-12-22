@@ -1,6 +1,6 @@
 import { Extension } from '@tiptap/core';
 
-export type TextAlignValue = 'left' | 'center';
+export type TextAlignValue = 'left' | 'center' | 'right';
 
 declare module '@tiptap/core' {
   interface Commands<ReturnType> {
@@ -13,7 +13,7 @@ declare module '@tiptap/core' {
 
 function parseAlign(element: HTMLElement): TextAlignValue | null {
   const align = element.style.textAlign;
-  return align === 'center' || align === 'left' ? align : null;
+  return align === 'center' || align === 'left' || align === 'right' ? align : null;
 }
 
 /** Paragraph and heading alignment, stored as text-align so published HTML keeps it. */
@@ -30,7 +30,7 @@ export const TextAlign = Extension.create({
             parseHTML: (element) => parseAlign(element),
             renderHTML: (attributes) => {
               const align = attributes['textAlign'];
-              if (align !== 'center' && align !== 'left') return {};
+              if (align !== 'center' && align !== 'left' && align !== 'right') return {};
               return { style: `text-align: ${align}` };
             }
           }

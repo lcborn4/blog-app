@@ -51,7 +51,8 @@ import { SelectMenuComponent } from '../select-menu.component';
         <button type="button" class="rte-btn italic" data-tooltip="Italic" aria-label="Italic" [class.rte-btn-active]="editor()?.isActive('italic')" (click)="editor()?.chain().focus().toggleItalic().run()">I</button>
         <app-select-menu
           [compact]="true"
-          ariaLabel="Heading"
+          ariaLabel="Header"
+          tooltip="Header"
           [options]="headingOptions"
           [value]="headingLevel()"
           (mousedown)="rememberSelection($event)"
@@ -87,6 +88,11 @@ import { SelectMenuComponent } from '../select-menu.component';
         <button type="button" class="rte-btn" data-tooltip="Center text" aria-label="Center text" [class.rte-btn-active]="isTextAlign('center')" (click)="setTextAlign('center')">
           <svg class="size-4" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
             <path d="M2 3.25h12v1.5H2v-1.5Zm2 4h8v1.5H4v-1.5Zm-2 4h12v1.5H2v-1.5Z"/>
+          </svg>
+        </button>
+        <button type="button" class="rte-btn" data-tooltip="Align right" aria-label="Align right" [class.rte-btn-active]="isTextAlign('right')" (click)="setTextAlign('right')">
+          <svg class="size-4" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+            <path d="M2 3.25h12v1.5H2v-1.5Zm4 4h8v1.5H6v-1.5Zm-4 4h12v1.5H2v-1.5Z"/>
           </svg>
         </button>
       </div>
@@ -327,8 +333,8 @@ export class RichTextEditorComponent implements AfterViewInit, OnDestroy {
   readonly linkError = signal<string | null>(null);
   readonly headingLevels = [1, 2, 3, 4, 5, 6];
   readonly headingOptions = [
-    { value: '', label: '—' },
-    ...[1, 2, 3, 4, 5, 6].map((level) => ({ value: String(level), label: String(level) }))
+    { value: '', label: 'Header' },
+    ...[1, 2, 3, 4, 5, 6].map((level) => ({ value: String(level), label: `H${level}` }))
   ];
   readonly fontSizes = [8, 9, 10, 11, 12, 14, 16, 18, 20, 22, 24, 26, 28, 32, 36, 40, 48, 56, 64, 72, 80, 96].map(
     (size) => ({ value: `${size}px`, label: String(size) })
@@ -494,7 +500,7 @@ export class RichTextEditorComponent implements AfterViewInit, OnDestroy {
     return typeof size === 'string' && size ? size : '16px';
   }
 
-  isTextAlign(align: 'left' | 'center'): boolean {
+  isTextAlign(align: 'left' | 'center' | 'right'): boolean {
     const ed = this.editor();
     if (!ed) return false;
     const current =
@@ -505,7 +511,7 @@ export class RichTextEditorComponent implements AfterViewInit, OnDestroy {
     return current === align;
   }
 
-  setTextAlign(align: 'left' | 'center'): void {
+  setTextAlign(align: 'left' | 'center' | 'right'): void {
     this.editor()?.chain().focus().setTextAlign(align).run();
   }
 

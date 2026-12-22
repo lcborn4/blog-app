@@ -71,9 +71,6 @@ type ReadingPiece =
             }
             <a routerLink="/admin" class="text-sm text-gray-600 hover:text-black">Back to posts</a>
           }
-          @if (siteHomeUrl) {
-            <a [href]="siteHomeUrl" class="text-sm text-gray-600 hover:text-black">{{ siteHomeLabel }}</a>
-          }
           <a routerLink="/admin/settings" class="text-sm text-gray-600 hover:text-black">Settings</a>
           <a routerLink="/" class="text-sm text-gray-600 hover:text-black">View blog</a>
           <button type="button" class="text-sm text-gray-600 hover:text-black" (click)="auth.logout()">
@@ -887,8 +884,6 @@ export class AdminComponent implements OnInit, OnDestroy {
   private readonly editor = viewChild(RichTextEditorComponent);
 
   readonly layout = imageLayout();
-  readonly siteHomeUrl = environment.siteHomeUrl;
-  readonly siteHomeLabel = environment.siteHomeLabel || 'Home';
 
   readonly editorMode = signal<'list' | 'new' | 'edit' | 'add' | 'view' | 'settings'>('list');
   readonly settings = inject(AdminSettingsService);

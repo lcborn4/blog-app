@@ -23,6 +23,7 @@ export type SelectMenuOption = { value: string; label: string };
         class="inline-flex items-center justify-between gap-2 text-left"
         [class]="buttonClass()"
         [attr.aria-label]="ariaLabel() || null"
+        [attr.title]="tooltip() || null"
         [attr.aria-expanded]="open()"
         aria-haspopup="listbox"
         (click)="toggle()"
@@ -61,6 +62,7 @@ export class SelectMenuComponent {
   readonly options = input.required<readonly SelectMenuOption[]>();
   readonly value = input.required<string>();
   readonly ariaLabel = input('');
+  readonly tooltip = input('');
   readonly compact = input(false);
   readonly valueChange = output<string>();
 

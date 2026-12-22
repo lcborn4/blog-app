@@ -23,14 +23,14 @@ declare module '@tiptap/core' {
   }
 }
 
-type ImageAlign = 'left' | 'center';
+type ImageAlign = 'left' | 'center' | 'right';
 
 function defaultAlign(layout: ImageLayout): ImageAlign {
   return layout === 'column' ? 'center' : 'left';
 }
 
 function normalizeAlign(value: unknown, layout: ImageLayout): ImageAlign {
-  return value === 'left' || value === 'center' ? value : defaultAlign(layout);
+  return value === 'left' || value === 'center' || value === 'right' ? value : defaultAlign(layout);
 }
 
 function normalizeWidth(value: string | null | undefined): string | null {
@@ -83,6 +83,14 @@ function applyWidth(
     dom.style.display = 'block';
     dom.style.marginLeft = 'auto';
     dom.style.marginRight = 'auto';
+    dom.style.marginTop = layout === 'column' ? '0.25rem' : '0.5rem';
+    dom.style.marginBottom = layout === 'column' ? '0.25rem' : '0.5rem';
+    dom.style.textAlign = 'center';
+    dom.style.verticalAlign = '';
+  } else if (nextAlign === 'right') {
+    dom.style.display = 'block';
+    dom.style.marginLeft = 'auto';
+    dom.style.marginRight = '0';
     dom.style.marginTop = layout === 'column' ? '0.25rem' : '0.5rem';
     dom.style.marginBottom = layout === 'column' ? '0.25rem' : '0.5rem';
     dom.style.textAlign = 'center';
@@ -188,6 +196,63 @@ function tidyImageRows(tr: Transaction): void {
 }
 
 let draggedFrom: number | null = null;
+let imageDragPreview: HTMLElement | null = null;
+let imageDragOffset = { x: 0, y: 0 };
+let emptyDragImage: HTMLCanvasElement | null = null;
+
+function clearImageDragPreview(): void {
+  imageDragPreview?.remove();
+  imageDragPreview = null;
+}
+
+function hideNativeDragImage(event: DragEvent): void {
+  if (!event.dataTransfer) return;
+  if (!emptyDragImage) {
+    emptyDragImage = document.createElement('canvas');
+    emptyDragImage.width = 1;
+    emptyDragImage.height = 1;
+  }
+  event.dataTransfer.setDragImage(emptyDragImage, 0, 0);
+}
+
+function moveImageDragPreview(event: DragEvent): void {
+  if (!imageDragPreview) return;
+  imageDragPreview.style.left = `${event.clientX - imageDragOffset.x}px`;
+  imageDragPreview.style.top = `${event.clientY - imageDragOffset.y}px`;
+}
+
+function setImageDragPreview(event: DragEvent, figure: HTMLElement): void {
+  clearImageDragPreview();
+
+  const rect = figure.getBoundingClientRect();
+  const preview = figure.cloneNode(true) as HTMLElement;
+  preview.classList.add('rte-image-drag-preview');
+  preview.classList.remove(
+    'rte-image-node',
+    'is-selected',
+    'is-hovered',
+    'is-drop-before',
+    'is-drop-after',
+    'is-drop-above',
+    'is-drop-below'
+  );
+  preview.querySelectorAll('.rte-image-toolbar, .rte-image-handle').forEach((element) => element.remove());
+  preview.style.position = 'fixed';
+  preview.style.width = `${Math.max(rect.width, 1)}px`;
+  preview.style.margin = '0';
+  preview.style.pointerEvents = 'none';
+  preview.style.opacity = '1';
+  preview.style.zIndex = '10000';
+  document.body.appendChild(preview);
+  imageDragPreview = preview;
+
+  imageDragOffset = {
+    x: Math.min(Math.max(event.clientX - rect.left, 0), rect.width),
+    y: Math.min(Math.max(event.clientY - rect.top, 0), rect.height)
+  };
+  moveImageDragPreview(event);
+  hideNativeDragImage(event);
+}
 
 function imagePosFromDOM(view: EditorView, dom: Node): number | null {
   try {
@@ -530,7 +595,8 @@ function createImageToolbar(
 
   const aligns: Array<{ label: string; align: ImageAlign; title: string }> = [
     { label: 'Left', align: 'left', title: 'Align left' },
-    { label: 'Center', align: 'center', title: 'Center image' }
+    { label: 'Center', align: 'center', title: 'Center image' },
+    { label: 'Right', align: 'right', title: 'Align right' }
   ];
 
   for (const item of aligns) {
@@ -800,7 +866,7 @@ export const ResizableImage = Image.extend({
         parseHTML: (element: HTMLElement) => {
           const figure = element.tagName === 'FIGURE' ? element : element.closest?.('figure');
           const value = figure?.getAttribute('data-align') || element.getAttribute('data-align');
-          return value === 'left' || value === 'center' ? value : null;
+          return value === 'left' || value === 'center' || value === 'right' ? value : null;
         },
         renderHTML: () => ({})
       },
@@ -872,9 +938,11 @@ export const ResizableImage = Image.extend({
       style:
         align === 'center'
           ? `width: ${width}; max-width: 100%; display: block; margin-left: auto; margin-right: auto;`
-          : layout === 'column'
-            ? `width: ${width}; max-width: 100%; display: block; margin-left: 0; margin-right: auto;`
-            : `width: ${width}; max-width: 100%; display: inline-block; vertical-align: top; margin: 0.5rem 1rem 0.5rem 0;`
+          : align === 'right'
+            ? `width: ${width}; max-width: 100%; display: block; margin-left: auto; margin-right: 0;`
+            : layout === 'column'
+              ? `width: ${width}; max-width: 100%; display: block; margin-left: 0; margin-right: auto;`
+              : `width: ${width}; max-width: 100%; display: inline-block; vertical-align: top; margin: 0.5rem 1rem 0.5rem 0;`
     };
 
     if (caption) {
@@ -898,7 +966,9 @@ export const ResizableImage = Image.extend({
       setImageAlign:
         (align: ImageAlign) =>
         ({ commands }) =>
-          commands.updateAttributes(this.name, { align: align === 'left' ? 'left' : 'center' }),
+          commands.updateAttributes(this.name, {
+            align: align === 'left' || align === 'right' ? align : 'center'
+          }),
       insertParagraphAfterImage:
         (pos: number) =>
         ({ state, dispatch }) =>
@@ -929,6 +999,7 @@ export const ResizableImage = Image.extend({
         props: {
           handleDrop(view, event, slice, moved) {
             clearImageDropHint();
+            clearImageDragPreview();
             return placeImageBeside(view, event, slice, moved);
           },
           handleDOMEvents: {
@@ -957,23 +1028,38 @@ export const ResizableImage = Image.extend({
             },
             dragstart(view, event) {
               const target = event.target;
-              const figure = target instanceof Element ? target.closest('.rte-image-node') : null;
+              const figure =
+                target instanceof Element && !target.closest('.rte-image-drag-preview')
+                  ? target.closest('.rte-image-node')
+                  : null;
               draggedFrom = figure ? imagePosFromDOM(view, figure) : null;
               if (draggedFrom != null) view.dom.classList.add('is-image-dragging');
+              if (figure instanceof HTMLElement && draggedFrom != null) {
+                setImageDragPreview(event as DragEvent, figure);
+              }
               return false;
             },
             dragover(view, event) {
+              moveImageDragPreview(event as DragEvent);
               showImageDropHint(view, event as DragEvent);
+              return false;
+            },
+            drop(view) {
+              view.dom.classList.remove('is-image-dragging');
+              clearImageDropHint();
+              clearImageDragPreview();
               return false;
             },
             dragend(view) {
               view.dom.classList.remove('is-image-dragging');
               draggedFrom = null;
               clearImageDropHint();
+              clearImageDragPreview();
               return false;
             },
             pointerup(view) {
               view.dom.classList.remove('is-image-dragging');
+              clearImageDragPreview();
               return false;
             }
           }
