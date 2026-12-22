@@ -164,9 +164,16 @@ app-rich-text-editor.image-layout-column .rte-image-node {
   position: relative;
   display: block;
   max-width: 100%;
-  margin: 0.25rem 0 !important;
+  margin-top: 0.25rem !important;
+  margin-bottom: 0.25rem !important;
+  margin-left: auto !important;
+  margin-right: auto !important;
   box-sizing: border-box;
   text-align: center;
+}
+app-rich-text-editor.image-layout-column .rte-image-node[data-align='left'] {
+  margin-left: 0 !important;
+  margin-right: auto !important;
 }
 app-rich-text-editor.image-layout-column .blog-image-row .rte-image-node {
   margin: 0 !important;
@@ -180,8 +187,52 @@ app-rich-text-editor.image-layout-inline .rte-image-node {
   vertical-align: top;
   text-align: left;
 }
+app-rich-text-editor.image-layout-inline .rte-image-node[data-align='center'] {
+  display: block;
+  margin-left: auto;
+  margin-right: auto;
+  text-align: center;
+}
 app-rich-text-editor.image-layout-inline .rte-image-caption-input {
   text-align: left;
+}
+app-rich-text-editor.image-layout-inline .rte-image-node[data-align='center'] .rte-image-caption-input {
+  text-align: center;
+}
+
+/* Public posts and admin preview: keep smaller photos centered unless Left is chosen. */
+.blog-body.image-layout-column .blog-figure,
+.blog-body.image-layout-column figure,
+.post-preview-body.image-layout-column .blog-figure,
+.post-preview-body.image-layout-column figure {
+  display: block;
+  margin-top: 0.25rem;
+  margin-bottom: 0.25rem;
+  margin-left: auto;
+  margin-right: auto;
+  max-width: 100%;
+}
+.blog-body.image-layout-column .blog-figure[data-align='left'],
+.blog-body.image-layout-column figure[data-align='left'],
+.post-preview-body.image-layout-column .blog-figure[data-align='left'],
+.post-preview-body.image-layout-column figure[data-align='left'] {
+  margin-left: 0;
+  margin-right: auto;
+}
+.blog-body .blog-image-row .blog-figure,
+.blog-body .blog-image-row figure,
+.post-preview-body .blog-image-row .blog-figure,
+.post-preview-body .blog-image-row figure {
+  margin-left: 0;
+  margin-right: 0;
+}
+.blog-body.image-layout-inline .blog-figure[data-align='center'],
+.blog-body.image-layout-inline figure[data-align='center'],
+.post-preview-body.image-layout-inline .blog-figure[data-align='center'],
+.post-preview-body.image-layout-inline figure[data-align='center'] {
+  display: block;
+  margin-left: auto;
+  margin-right: auto;
 }
 app-rich-text-editor .rte-image-frame {
   position: relative;
@@ -284,8 +335,34 @@ app-rich-text-editor .rte-image-toolbar {
   line-height: 1;
 }
 app-rich-text-editor .rte-image-node.is-selected .rte-image-toolbar,
+app-rich-text-editor .rte-image-node.is-hovered .rte-image-toolbar,
 app-rich-text-editor .rte-image-node:hover .rte-image-toolbar {
   display: inline-flex;
+}
+app-rich-text-editor .rte-image-toolbar-btn[data-tooltip] {
+  position: relative;
+}
+app-rich-text-editor .rte-image-toolbar-btn[data-tooltip]::after {
+  content: attr(data-tooltip);
+  position: absolute;
+  left: 50%;
+  top: calc(100% + 6px);
+  transform: translateX(-50%);
+  padding: 0.25rem 0.45rem;
+  border-radius: 0.375rem;
+  background: #24292f;
+  color: #fff;
+  font-size: 0.6875rem;
+  font-weight: 500;
+  line-height: 1.2;
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+  z-index: 8;
+}
+app-rich-text-editor .rte-image-toolbar-btn[data-tooltip]:hover::after,
+app-rich-text-editor .rte-image-toolbar-btn[data-tooltip]:focus-visible::after {
+  opacity: 1;
 }
 app-rich-text-editor .ProseMirror.is-image-dragging .rte-image-toolbar,
 app-rich-text-editor .ProseMirror.is-image-dragging .rte-image-handle {

@@ -17,6 +17,7 @@ import Link from '@tiptap/extension-link';
 import { BlogApiService } from '../blog/blog-api.service';
 import { imageLayout } from '../blog/blog-config';
 import { FontSize } from './font-size.extension';
+import { TextAlign } from './text-align.extension';
 import { ImageRow, ImageSide } from './image-row.extension';
 import { ResizableImage } from './resizable-image.extension';
 import { SelectMenuComponent } from '../select-menu.component';
@@ -76,6 +77,17 @@ import { SelectMenuComponent } from '../select-menu.component';
         </button>
         <button type="button" class="rte-btn" data-tooltip="Numbered list" aria-label="Numbered list" [class.rte-btn-active]="editor()?.isActive('orderedList')" (click)="editor()?.chain().focus().toggleOrderedList().run()">
           <svg class="size-4" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M2.003 2.5a.5.5 0 0 0-.723-.447l-1.003.5a.5.5 0 0 0 .446.895l.28-.14V6H.5a.5.5 0 0 0 0 1h2.006a.5.5 0 1 0 0-1h-.503V2.5l.22-.11a.5.5 0 0 0-.22-.89ZM.5 9.5A.5.5 0 0 1 1 9h1.5v.5a.5.5 0 0 1-1 0V10H1a.5.5 0 0 0-.5.5v1A.5.5 0 0 0 1 12h1.5a.5.5 0 0 0 0-1H1.5v-.25a.25.25 0 0 1 .25-.25H2a.5.5 0 0 0 0-1H1a.5.5 0 0 1-.5-.5Zm.5 4.5h.5a.5.5 0 0 1 0 1H1a.5.5 0 0 0-.5.5v.25c0 .138.112.25.25.25H2a.5.5 0 0 1 0 1H.75A.75.75 0 0 1 0 15.25v-.5A1.5 1.5 0 0 1 1.5 13.25H1a.5.5 0 0 1 0-1ZM5.75 2.5a.75.75 0 0 0 0 1.5h8.5a.75.75 0 0 0 0-1.5h-8.5ZM5 8a.75.75 0 0 1 .75-.75h8.5a.75.75 0 0 1 0 1.5h-8.5A.75.75 0 0 1 5 8Zm.75 4.25a.75.75 0 0 0 0 1.5h8.5a.75.75 0 0 0 0-1.5h-8.5Z"/></svg>
+        </button>
+        <span class="mx-1 h-4 w-px bg-gray-300" aria-hidden="true"></span>
+        <button type="button" class="rte-btn" data-tooltip="Align left" aria-label="Align left" [class.rte-btn-active]="isTextAlign('left')" (click)="setTextAlign('left')">
+          <svg class="size-4" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+            <path d="M2 3.25h12v1.5H2v-1.5Zm0 4h8v1.5H2v-1.5Zm0 4h12v1.5H2v-1.5Z"/>
+          </svg>
+        </button>
+        <button type="button" class="rte-btn" data-tooltip="Center text" aria-label="Center text" [class.rte-btn-active]="isTextAlign('center')" (click)="setTextAlign('center')">
+          <svg class="size-4" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+            <path d="M2 3.25h12v1.5H2v-1.5Zm2 4h8v1.5H4v-1.5Zm-2 4h12v1.5H2v-1.5Z"/>
+          </svg>
         </button>
       </div>
 
@@ -347,6 +359,7 @@ export class RichTextEditorComponent implements AfterViewInit, OnDestroy {
         }),
         Link.configure({ openOnClick: false }),
         FontSize,
+        TextAlign,
         Placeholder.configure({
           placeholder:
             this.layout === 'column'
@@ -481,6 +494,21 @@ export class RichTextEditorComponent implements AfterViewInit, OnDestroy {
     return typeof size === 'string' && size ? size : '16px';
   }
 
+  isTextAlign(align: 'left' | 'center'): boolean {
+    const ed = this.editor();
+    if (!ed) return false;
+    const current =
+      ed.getAttributes('heading')['textAlign'] ||
+      ed.getAttributes('paragraph')['textAlign'] ||
+      ed.getAttributes('imageSide')['textAlign'] ||
+      'left';
+    return current === align;
+  }
+
+  setTextAlign(align: 'left' | 'center'): void {
+    this.editor()?.chain().focus().setTextAlign(align).run();
+  }
+
   rememberSelection(event?: MouseEvent): void {
     const target = event?.target;
     if (target instanceof Element && target.closest('[role="option"]')) return;
@@ -595,7 +623,13 @@ export class RichTextEditorComponent implements AfterViewInit, OnDestroy {
         ed.chain()
           .focus()
           .setImage({ src: image.src, alt: image.alt })
-          .updateAttributes('image', { width: '100%', alt: image.alt, title: image.alt, caption: null })
+          .updateAttributes('image', {
+            width: '100%',
+            alt: image.alt,
+            title: image.alt,
+            caption: null,
+            align: this.layout === 'column' ? 'center' : 'left'
+          })
           .run();
       } else {
         const width = `${Math.max(10, Math.round(100 / images.length))}%`;
@@ -605,7 +639,14 @@ export class RichTextEditorComponent implements AfterViewInit, OnDestroy {
             type: 'imageRow',
             content: images.map((image) => ({
               type: 'image',
-              attrs: { src: image.src, alt: image.alt, title: image.alt, width, caption: null }
+              attrs: {
+                src: image.src,
+                alt: image.alt,
+                title: image.alt,
+                width,
+                caption: null,
+                align: this.layout === 'column' ? 'center' : 'left'
+              }
             }))
           })
           .run();

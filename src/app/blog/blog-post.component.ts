@@ -159,7 +159,10 @@ type ContentPart =
       :host ::ng-deep .blog-body.image-layout-column .blog-figure,
       :host ::ng-deep .blog-body.image-layout-column figure {
         display: block;
-        margin: 0.25rem 0;
+        margin-top: 0.25rem;
+        margin-bottom: 0.25rem;
+        margin-left: auto;
+        margin-right: auto;
         max-width: 100%;
         text-align: center;
       }

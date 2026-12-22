@@ -6,7 +6,8 @@ function photo(seed: string, width: number, height: number): string {
 
 function figure(src: string, alt: string, width: string, caption?: string): string {
   const cap = caption ? `<figcaption>${caption}</figcaption>` : '';
-  return `<figure class="blog-figure" data-width="${width}" style="width: ${width}; max-width: 100%;"><img class="blog-image" src="${src}" alt="${alt}" style="width: 100%; height: auto; max-width: 100%;">${cap}</figure>`;
+  const title = caption || alt;
+  return `<figure class="blog-figure" data-width="${width}" data-align="center" style="width: ${width}; max-width: 100%; display: block; margin-left: auto; margin-right: auto;"><img class="blog-image" src="${src}" alt="${alt}" title="${title}" style="width: 100%; height: auto; max-width: 100%;">${cap}</figure>`;
 }
 
 function imageRow(figures: string[]): string {

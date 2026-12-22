@@ -140,11 +140,7 @@ type ReadingPiece =
             <div>
               <p class="text-sm font-semibold text-amber-950">Editing existing post</p>
               <p class="text-xs text-amber-900/80 mt-0.5">
-                @if (omitSubject()) {
-                  Changes update this post. A header in the text is the heading.
-                } @else {
-                  Changes update “{{ editingTitle() }}” — not a new blog entry.
-                }
+                Changes update “{{ editingTitle() }}” — not a new blog entry.
               </p>
             </div>
             <button
@@ -181,14 +177,12 @@ type ReadingPiece =
           [class.ring-sky-300]="!!addingTo()"
           [class.ring-offset-2]="!!editingId() || !!addingTo()"
         >
-          @if (!omitSubject()) {
-            <input
-              class="border rounded px-3 py-2"
-              placeholder="Subject"
-              [(ngModel)]="title"
-              name="title"
-            />
-          }
+          <input
+            class="border rounded px-3 py-2"
+            placeholder="Subject"
+            [(ngModel)]="title"
+            name="title"
+          />
 
           <label class="grid gap-1 text-sm text-gray-600">
             <span>Event date</span>
@@ -201,7 +195,7 @@ type ReadingPiece =
             <span class="text-xs text-gray-500">When it happened (can differ from publish day).</span>
           </label>
 
-          @if (!omitSubject()) {
+          @if (!omitCategory()) {
             <label class="grid gap-1 text-sm text-gray-600">
               <span>Category</span>
               <input
@@ -642,7 +636,7 @@ type ReadingPiece =
               <a
                 class="rounded-md border border-gray-300 px-3 py-2 text-center text-sm text-gray-800 hover:bg-gray-50"
                 [routerLink]="['/admin', post.id, 'edit']"
-                [queryParams]="parentsOf(post).length ? { untitled: 1 } : {}"
+                [queryParams]="parentsOf(post).length ? { child: 1 } : {}"
                 >Edit</a
               >
               @if (canAddChild(post)) {
@@ -762,13 +756,11 @@ type ReadingPiece =
 
           <article class="space-y-6 px-6 py-8 sm:px-10">
             <header class="space-y-2">
-              @if (!omitSubject()) {
-                <h1 class="text-3xl font-semibold tracking-tight text-gray-900">
-                  {{ previewTitle() || 'Untitled' }}
-                </h1>
-              }
+              <h1 class="text-3xl font-semibold tracking-tight text-gray-900">
+                {{ previewTitle() || 'Untitled' }}
+              </h1>
               <p class="text-sm text-gray-500">
-                @if (!omitSubject() && previewCategory()) {
+                @if (!omitCategory() && previewCategory()) {
                   {{ previewCategory() }} ·
                 }
                 {{ previewEventDate() | date: 'MMMM d, y' }}
@@ -800,7 +792,10 @@ type ReadingPiece =
       :host ::ng-deep .post-preview-body.image-layout-column figure,
       :host ::ng-deep .blog-body.image-layout-column figure {
         display: block;
-        margin: 0.25rem 0;
+        margin-top: 0.25rem;
+        margin-bottom: 0.25rem;
+        margin-left: auto;
+        margin-right: auto;
         max-width: 100%;
         text-align: center;
       }
@@ -1097,16 +1092,16 @@ export class AdminComponent implements OnInit, OnDestroy {
     this.flash(on ? 'Always auto publish is on.' : 'Always auto publish is off.');
   }
 
-  omitSubject(): boolean {
-    if (this.addingTo() || this.route.snapshot.queryParamMap.get('untitled') === '1') return true;
+  omitCategory(): boolean {
+    if (this.addingTo() || this.route.snapshot.queryParamMap.get('child') === '1') return true;
     const id = this.editingId();
     return !!id && this.parentsOf({ id } as BlogPost).length > 0;
   }
 
   savePost(): void {
     const html = this.bodyHtml.trim();
-    const childPost = this.omitSubject();
-    if (!childPost && !this.title.trim()) {
+    const childPost = this.omitCategory();
+    if (!this.title.trim()) {
       this.flash('Subject is required', true);
       return;
     }
@@ -1123,8 +1118,7 @@ export class AdminComponent implements OnInit, OnDestroy {
     }
 
     const payload = {
-      title: childPost ? this.childLabelFromHtml(html) : this.title.trim(),
-      ...(childPost && !this.editingId() ? { slug: `child-${Date.now()}` } : {}),
+      title: this.title.trim(),
       eventDate: this.eventDate,
       category: childPost ? null : normalizeCategory(this.category),
       excerpt: this.excerptFromHtml(html),
@@ -1245,19 +1239,6 @@ export class AdminComponent implements OnInit, OnDestroy {
         this.flash(`Save failed: ${err?.error?.error || err.message}`, true);
       }
     });
-  }
-
-  private childLabelFromHtml(html: string): string {
-    const heading = html.match(/<h[1-6][^>]*>([\s\S]*?)<\/h[1-6]>/i);
-    const raw = heading?.[1] || html.replace(/<[^>]+>/g, ' ');
-    const text = raw
-      .replace(/&nbsp;/gi, ' ')
-      .replace(/&amp;/gi, '&')
-      .replace(/&lt;/gi, '<')
-      .replace(/&gt;/gi, '>')
-      .replace(/\s+/g, ' ')
-      .trim();
-    return text.slice(0, 120) || this.eventDate || 'Post';
   }
 
   parentsOf(post: BlogPost | null): BlogPost[] {

@@ -1,4 +1,4 @@
-import { Node } from '@tiptap/core';
+import { Node, mergeAttributes } from '@tiptap/core';
 
 /** Text that sits beside a photo. `before` is shown on the left. */
 export const ImageSide = Node.create({
@@ -26,7 +26,7 @@ export const ImageSide = Node.create({
 
   renderHTML({ HTMLAttributes }) {
     const side = HTMLAttributes['side'] === 'before' ? 'before' : 'after';
-    return ['p', { class: 'blog-image-side', 'data-side': side }, 0];
+    return ['p', mergeAttributes(HTMLAttributes, { class: 'blog-image-side', 'data-side': side }), 0];
   }
 });
 

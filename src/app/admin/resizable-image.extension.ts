@@ -17,9 +17,20 @@ declare module '@tiptap/core' {
   interface Commands<ReturnType> {
     resizableImage: {
       setImageWidth: (width: string | null) => ReturnType;
+      setImageAlign: (align: ImageAlign) => ReturnType;
       insertParagraphAfterImage: (pos: number) => ReturnType;
     };
   }
+}
+
+type ImageAlign = 'left' | 'center';
+
+function defaultAlign(layout: ImageLayout): ImageAlign {
+  return layout === 'column' ? 'center' : 'left';
+}
+
+function normalizeAlign(value: unknown, layout: ImageLayout): ImageAlign {
+  return value === 'left' || value === 'center' ? value : defaultAlign(layout);
 }
 
 function normalizeWidth(value: string | null | undefined): string | null {
@@ -60,15 +71,26 @@ function applyWidth(
   dom: HTMLElement,
   img: HTMLImageElement,
   width: string | null | undefined,
-  layout: ImageLayout
+  layout: ImageLayout,
+  align?: unknown
 ): void {
   const next = normalizeWidth(width) || '100%';
+  const nextAlign = normalizeAlign(align, layout);
   dom.style.width = next;
   dom.style.maxWidth = '100%';
-  if (layout === 'column') {
+  dom.dataset['align'] = nextAlign;
+  if (nextAlign === 'center') {
+    dom.style.display = 'block';
+    dom.style.marginLeft = 'auto';
+    dom.style.marginRight = 'auto';
+    dom.style.marginTop = layout === 'column' ? '0.25rem' : '0.5rem';
+    dom.style.marginBottom = layout === 'column' ? '0.25rem' : '0.5rem';
+    dom.style.textAlign = 'center';
+    dom.style.verticalAlign = '';
+  } else if (layout === 'column') {
     dom.style.display = 'block';
     dom.style.marginLeft = '0';
-    dom.style.marginRight = '0';
+    dom.style.marginRight = 'auto';
     dom.style.marginTop = '0.25rem';
     dom.style.marginBottom = '0.25rem';
     dom.style.textAlign = 'center';
@@ -98,6 +120,13 @@ function syncWidthButtons(toolbar: HTMLElement, width: string | null | undefined
   const normalized = normalizeWidth(width) || '100%';
   toolbar.querySelectorAll<HTMLButtonElement>('[data-width]').forEach((btn) => {
     btn.classList.toggle('is-active', btn.dataset['width'] === normalized);
+  });
+}
+
+function syncAlignButtons(toolbar: HTMLElement, align: unknown, layout: ImageLayout): void {
+  const normalized = normalizeAlign(align, layout);
+  toolbar.querySelectorAll<HTMLButtonElement>('[data-align]').forEach((btn) => {
+    btn.classList.toggle('is-active', btn.dataset['align'] === normalized);
   });
 }
 
@@ -475,6 +504,7 @@ function createImageToolbar(
     btn.className = 'rte-image-toolbar-btn';
     btn.textContent = size.label;
     btn.title = size.title;
+    btn.dataset['tooltip'] = size.title;
     btn.dataset['width'] = size.width;
     btn.addEventListener('mousedown', (event) => {
       event.preventDefault();
@@ -494,6 +524,41 @@ function createImageToolbar(
     toolbar.appendChild(btn);
   }
 
+  const alignDivider = document.createElement('span');
+  alignDivider.className = 'rte-image-toolbar-divider';
+  toolbar.appendChild(alignDivider);
+
+  const aligns: Array<{ label: string; align: ImageAlign; title: string }> = [
+    { label: 'Left', align: 'left', title: 'Align left' },
+    { label: 'Center', align: 'center', title: 'Center image' }
+  ];
+
+  for (const item of aligns) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'rte-image-toolbar-btn';
+    btn.textContent = item.label;
+    btn.title = item.title;
+    btn.dataset['tooltip'] = item.title;
+    btn.dataset['align'] = item.align;
+    btn.addEventListener('mousedown', (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      onInteract(true);
+      const pos = currentPos(getPos);
+      if (pos === null) return;
+      editor
+        .chain()
+        .setNodeSelection(pos)
+        .updateAttributes('image', { align: item.align })
+        .setNodeSelection(pos)
+        .run();
+      reselect(editor, getPos);
+      window.setTimeout(() => onInteract(false), 50);
+    });
+    toolbar.appendChild(btn);
+  }
+
   const divider = document.createElement('span');
   divider.className = 'rte-image-toolbar-divider';
   toolbar.appendChild(divider);
@@ -503,6 +568,7 @@ function createImageToolbar(
   captionBtn.className = 'rte-image-toolbar-btn';
   captionBtn.textContent = 'Caption';
   captionBtn.title = 'Add a caption under this photo';
+  captionBtn.dataset['tooltip'] = 'Add a caption under this photo';
   captionBtn.addEventListener('mousedown', (event) => {
     event.preventDefault();
     event.stopPropagation();
@@ -729,6 +795,15 @@ export const ResizableImage = Image.extend({
         },
         renderHTML: () => ({})
       },
+      align: {
+        default: null,
+        parseHTML: (element: HTMLElement) => {
+          const figure = element.tagName === 'FIGURE' ? element : element.closest?.('figure');
+          const value = figure?.getAttribute('data-align') || element.getAttribute('data-align');
+          return value === 'left' || value === 'center' ? value : null;
+        },
+        renderHTML: () => ({})
+      },
       title: {
         default: null,
         parseHTML: (element: HTMLElement) => {
@@ -759,7 +834,8 @@ export const ResizableImage = Image.extend({
             alt: img.getAttribute('alt'),
             title: img.getAttribute('title'),
             width: widthFromParsedElement(element),
-            caption: element.querySelector('figcaption')?.textContent?.trim() || null
+            caption: element.querySelector('figcaption')?.textContent?.trim() || null,
+            align: element.getAttribute('data-align')
           };
         }
       },
@@ -772,6 +848,7 @@ export const ResizableImage = Image.extend({
   renderHTML({ node, HTMLAttributes }) {
     const layout = (this.options.layout as ImageLayout) || 'column';
     const width = normalizeWidth(node.attrs['width']) || '100%';
+    const align = normalizeAlign(node.attrs['align'], layout);
     const caption =
       typeof node.attrs['caption'] === 'string' ? node.attrs['caption'].trim() : '';
     const alt = (HTMLAttributes['alt'] as string | undefined) || caption || null;
@@ -791,10 +868,13 @@ export const ResizableImage = Image.extend({
     const figureAttrs = {
       class: 'blog-figure',
       'data-width': width,
+      'data-align': align,
       style:
-        layout === 'column'
-          ? `width: ${width}; max-width: 100%; margin-left: auto; margin-right: auto;`
-          : `width: ${width}; max-width: 100%; display: inline-block; vertical-align: top; margin: 0.5rem 1rem 0.5rem 0;`
+        align === 'center'
+          ? `width: ${width}; max-width: 100%; display: block; margin-left: auto; margin-right: auto;`
+          : layout === 'column'
+            ? `width: ${width}; max-width: 100%; display: block; margin-left: 0; margin-right: auto;`
+            : `width: ${width}; max-width: 100%; display: inline-block; vertical-align: top; margin: 0.5rem 1rem 0.5rem 0;`
     };
 
     if (caption) {
@@ -815,6 +895,10 @@ export const ResizableImage = Image.extend({
         (width: string | null) =>
         ({ commands }) =>
           commands.updateAttributes(this.name, { width: normalizeWidth(width) || '100%' }),
+      setImageAlign:
+        (align: ImageAlign) =>
+        ({ commands }) =>
+          commands.updateAttributes(this.name, { align: align === 'left' ? 'left' : 'center' }),
       insertParagraphAfterImage:
         (pos: number) =>
         ({ state, dispatch }) =>
@@ -887,6 +971,10 @@ export const ResizableImage = Image.extend({
               draggedFrom = null;
               clearImageDropHint();
               return false;
+            },
+            pointerup(view) {
+              view.dom.classList.remove('is-image-dragging');
+              return false;
             }
           }
         }
@@ -923,7 +1011,7 @@ export const ResizableImage = Image.extend({
         '';
       img.draggable = false;
       img.style.borderRadius = '0.375rem';
-      applyWidth(dom, img, currentNode.attrs['width'], layout);
+      applyWidth(dom, img, currentNode.attrs['width'], layout, currentNode.attrs['align']);
 
       const captionWrap = document.createElement('div');
       captionWrap.className = 'rte-image-caption-wrap';
@@ -1033,6 +1121,7 @@ export const ResizableImage = Image.extend({
         setMenuLocked
       );
       syncWidthButtons(toolbar, currentNode.attrs['width']);
+      syncAlignButtons(toolbar, currentNode.attrs['align'], layout);
 
       const handle = document.createElement('span');
       handle.className = 'rte-image-handle';
@@ -1052,7 +1141,7 @@ export const ResizableImage = Image.extend({
         const nextPx = Math.min(containerWidth(), Math.max(80, startWidth + delta));
         const pct = Math.round((nextPx / containerWidth()) * 100);
         const clamped = Math.min(100, Math.max(10, pct));
-        applyWidth(dom, img, `${clamped}%`, layout);
+        applyWidth(dom, img, `${clamped}%`, layout, currentNode.attrs['align']);
       };
 
       const stopResize = (event: PointerEvent) => {
@@ -1096,6 +1185,17 @@ export const ResizableImage = Image.extend({
       dom.appendChild(frame);
       dom.appendChild(captionWrap);
 
+      const showToolbar = () => {
+        dom.classList.add('is-hovered');
+      };
+      const hideToolbar = () => {
+        if (menuLocked || document.activeElement === captionInput) return;
+        dom.classList.remove('is-hovered');
+      };
+      dom.addEventListener('mouseenter', showToolbar);
+      dom.addEventListener('mouseleave', hideToolbar);
+      dom.addEventListener('focusin', showToolbar);
+
       const isCaptionEvent = (event: Event) => {
         const target = event.target as Node | null;
         return !!target && (target === captionInput || captionWrap.contains(target));
@@ -1115,6 +1215,7 @@ export const ResizableImage = Image.extend({
         selectNode: () => {
           dom.classList.add('is-selected');
           syncWidthButtons(toolbar, currentNode.attrs['width']);
+          syncAlignButtons(toolbar, currentNode.attrs['align'], layout);
         },
         deselectNode: () => {
           // Never reselect while the caption field is active — setNodeSelection
@@ -1135,8 +1236,9 @@ export const ResizableImage = Image.extend({
             updatedNode.attrs['caption'] ||
             updatedNode.attrs['alt'] ||
             '';
-          applyWidth(dom, img, updatedNode.attrs['width'], layout);
+          applyWidth(dom, img, updatedNode.attrs['width'], layout, updatedNode.attrs['align']);
           syncWidthButtons(toolbar, updatedNode.attrs['width']);
+          syncAlignButtons(toolbar, updatedNode.attrs['align'], layout);
           if (document.activeElement !== captionInput) {
             captionInput.value = String(updatedNode.attrs['caption'] || '');
           }
@@ -1149,6 +1251,9 @@ export const ResizableImage = Image.extend({
         destroy: () => {
           window.removeEventListener('pointermove', onPointerMove);
           window.removeEventListener('pointerup', stopResize);
+          dom.removeEventListener('mouseenter', showToolbar);
+          dom.removeEventListener('mouseleave', hideToolbar);
+          dom.removeEventListener('focusin', showToolbar);
         }
       };
     };
